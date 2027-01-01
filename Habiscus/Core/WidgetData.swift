@@ -7,6 +7,8 @@ struct WidgetData: Codable, Equatable {
         var id: String
         var label: String
         var done = false
+        /// Set when the usual icon doesn't fit, such as a walk instead of a run.
+        var icon: String?
     }
     struct Day: Codable, Equatable {
         /// When this day takes over from the one before.

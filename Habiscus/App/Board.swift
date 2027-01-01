@@ -86,7 +86,7 @@ struct TodayBoard: View {
     }
 
     private var outdoorIcon: String {
-        switch store.settings.outdoorKind { case .walk: "figure.walk"; case .ride: "figure.outdoor.cycle"; default: "figure.run" }
+        store.settings.outdoorKind.icon
     }
 
     private func food(_ log: DayLog) -> some View {

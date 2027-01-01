@@ -12,7 +12,7 @@ extension WidgetData {
             case .finished: "75 days, done"
             }
             return Day(begins: HabiscusDay.at(minutes: s.rolloverHour * 60, on: key), title: title, number: c.dayNumber, done: log.doneCount, needed: log.neededCount,
-                       tasks: log.goals.tasks.map { .init(id: $0.rawValue, label: $0.short, done: log.isDone($0)) },
+                       tasks: log.goals.tasks.map { .init(id: $0.rawValue, label: $0.short, done: log.isDone($0), icon: $0 == .outdoor ? s.outdoorKind.icon : nil) },
                        water: "\(s.waterUnit.number(log.waterTotal, bottle: s.bottleOz)) of \(s.waterUnit.text(log.goals.waterOz, bottle: s.bottleOz))",
                        waterShare: min(1, Double(log.waterTotal) / Double(max(log.goals.waterOz, 1))))
         }
@@ -21,6 +21,10 @@ extension WidgetData {
 
 /// Inside WidgetData, `Day` means a day on the widget.
 private typealias HabiscusDay = Day
+
+extension OutdoorKind {
+    var icon: String { switch self { case .walk: "figure.walk"; case .ride: "figure.outdoor.cycle"; default: "figure.run" } }
+}
 
 extension TaskKind {
     /// One or two short words, for small places.

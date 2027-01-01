@@ -12,6 +12,18 @@ private extension WidgetData.Task {
         default: Palette.plum
         }
     }
+    /// The same symbols as the buttons at the top of Today.
+    var symbol: String {
+        if let icon { return icon }
+        return switch id {
+        case "water": "drop.fill"
+        case "main": "dumbbell.fill"
+        case "outdoor": "figure.run"
+        case "diet": "fork.knife"
+        case "reading": "book.fill"
+        default: "camera.fill"
+        }
+    }
 }
 
 /// The day count over the hill, with the creature whose turn it is. The wider one adds the checklist.
@@ -24,6 +36,10 @@ struct HomeView: View {
     private var light: Daypart {
         let sun = Daypart.at(now.date)
         return switch now.look { case "sun": sun; case "light": sun.fitting(dark: false); case "dark": .night; default: sun.fitting(dark: scheme == .dark) }
+    }
+    /// The average green of the grass along the widget's bottom edge.
+    private var soil: Color {
+        switch light { case .morning: Color(0x516424, 0x516424); case .evening: Color(0x51581E, 0x51581E); case .night: Color(0x1C391C, 0x1C391C); default: Color(0x55752A, 0x55752A) }
     }
     private var full: Bool { mode == .fullColor }
 
@@ -55,22 +71,41 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// The checklist as round buttons, two across. Each opens its part of the app.
     private var list: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(now.day.tasks) { t in
-                Link(destination: URL(string: "habiscus://\(t.id)")!) {
-                    HStack(spacing: 8) {
-                        Image(systemName: t.done ? "checkmark.circle.fill" : "circle").font(.system(size: 15, weight: .medium)).foregroundStyle(t.done ? t.color : Palette.soft).widgetAccentable()
-                        Text(t.label).font(.system(.subheadline, design: .rounded).weight(.medium)).foregroundStyle(full ? (t.done ? Palette.soft : Palette.ink) : .primary).lineLimit(1).minimumScaleFactor(0.7)
-                        Spacer(minLength: 0)
+        GeometryReader { g in
+            let across = now.day.tasks.count > 3 ? 2 : 1, rows = max(1, (now.day.tasks.count + across - 1) / across)
+            let size = min(46, (g.size.height - 20 - Double(rows - 1) * 6) / Double(rows))
+            VStack(spacing: 0) {
+                ForEach(0..<rows, id: \.self) { r in
+                    HStack(spacing: 0) {
+                        ForEach(now.day.tasks.dropFirst(r * across).prefix(across)) { t in
+                            Link(destination: URL(string: "habiscus://\(t.id)")!) { badge(t, size).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect) }
+                                .accessibilityLabel(t.label).accessibilityValue(t.done ? "Done" : "Not done")
+                        }
                     }
-                    .frame(maxHeight: .infinity)
                 }
-                .accessibilityLabel(t.label).accessibilityValue(t.done ? "Done" : "Not done")
             }
+            .padding(.vertical, 8).padding(.horizontal, 12)
         }
-        .padding(.vertical, 12).padding(.horizontal, 14).frame(maxWidth: 142, maxHeight: .infinity)
+        .frame(maxWidth: 142, maxHeight: .infinity)
         .background { if full { Palette.page } }
+    }
+    private func badge(_ t: WidgetData.Task, _ size: Double) -> some View {
+        Image(systemName: t.symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(full ? t.color : .primary)
+            .frame(width: size, height: size)
+            .background((full ? t.color : .primary).opacity(0.14), in: .circle)
+            .overlay { if t.done { Circle().strokeBorder(full ? t.color : .primary, lineWidth: 2.5) } }
+            .overlay(alignment: .bottomTrailing) { if t.done && !full { Circle().frame(width: size * 0.44, height: size * 0.44).offset(x: 4, y: 3).blendMode(.destinationOut) } }
+            .compositingGroup()
+            .overlay(alignment: .bottomTrailing) {
+                if t.done {
+                    // Tinted and clear Home Screens use one color, so there the check is cut out of the dot instead.
+                    Group { if full { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.card, Palette.moss) } else { Image(systemName: "checkmark.circle.fill") } }
+                        .font(.system(size: size * 0.36)).offset(x: 3, y: 2)
+                }
+            }
+            .widgetAccentable()
     }
 
     /// Fills the widget whatever its size. iOS has a dozen of them, and another set when Home Screen icons are set to Large.
@@ -81,6 +116,11 @@ struct HomeView: View {
             Image("hill" + light.suffix).resizable().frame(width: tall * 1290 / 1524, height: tall)
                 .offset(x: (w - tall * 1290 / 1524) / 2, y: min(0, g.size.height * 0.66 - tall * 0.49))
                 .frame(width: w, height: g.size.height, alignment: .topLeading).clipped()
+                .overlay(alignment: .bottom) {
+                    // When the app closes into the widget, iOS stretches the bottom row of pixels downward. Grass turns into stripes, so it ends in one flat green.
+                    LinearGradient(stops: [.init(color: soil.opacity(0), location: 0), .init(color: soil, location: 0.65), .init(color: soil, location: 1)], startPoint: .top, endPoint: .bottom)
+                        .frame(width: w, height: g.size.height * 0.16)
+                }
         }
         .background(Palette.page)
     }
