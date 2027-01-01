@@ -14,11 +14,16 @@ if ! xcrun devicectl list devices 2>/dev/null | grep -F "$PHONE" | grep -qvi una
   exit 1
 fi
 
-if xcrun devicectl device info apps --device "$PHONE" --bundle-id $ID 2>/dev/null | grep -q $ID; then
+# Over Wi-Fi the first question can go unanswered, so ask up to three times. No answer means no install.
+ask() { APPS=$(xcrun devicectl device info apps --device "$PHONE" --bundle-id $ID 2>/dev/null); }
+ask || ask || ask || { echo "The iPhone didn't say whether Habiscus is installed, so nothing was backed up or installed. Unlock it and try again."; exit 1; }
+if [[ "$APPS" == *$ID* ]]; then
   B="backups/$(date +%Y-%m-%d-%H%M%S)"; mkdir -p "$B"
   echo "Backing up to $B"
   xcrun devicectl device copy from --device "$PHONE" --domain-type appDataContainer --domain-identifier $ID \
     --source Documents --destination "$B" >/dev/null || { echo "Backup failed, so nothing was installed."; exit 1; }
+else
+  echo "Habiscus isn't on this iPhone yet, so there is nothing to back up."
 fi
 
 # Set aside the app's and the widgets' cached signing profiles so Xcode issues a fresh one with a full 7 days.
