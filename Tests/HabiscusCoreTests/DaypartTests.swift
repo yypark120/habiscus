@@ -33,4 +33,26 @@ final class DaypartTests: XCTestCase {
     func testFollowingTheIPhone() {
         XCTAssertEqual(Daypart.night.fitting(dark: false), .evening); XCTAssertEqual(Daypart.midday.fitting(dark: true), .night); XCTAssertEqual(Daypart.morning.fitting(dark: false), .morning)
     }
+
+    private func orb(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ m: Int = 0, _ part: Daypart = .midday) -> Orb {
+        let zone = TimeZone(identifier: "America/Detroit")!
+        var c = Calendar(identifier: .gregorian); c.timeZone = zone
+        return .at(c.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: m))!, daypart: part, zone: zone)
+    }
+    /// Detroit, January 1, 2027: sunrise 8:01 AM, sunset 5:10 PM.
+    func testSunCrossesTheSky() {
+        XCTAssertEqual(orb(2027, 1, 1, 8, 1).along, 0, accuracy: 0.01)
+        XCTAssertEqual(orb(2027, 1, 1, 12, 36).along, 0.5, accuracy: 0.01)
+        XCTAssertEqual(orb(2027, 1, 1, 17, 10).along, 1, accuracy: 0.01)
+        // Light mode at night keeps the sun at the side it went down on, then the side it comes up on.
+        XCTAssertEqual(orb(2027, 1, 1, 21, 0, .evening).along, 1); XCTAssertEqual(orb(2027, 1, 1, 5, 0, .evening).along, 0)
+    }
+    func testMoonCrossesTheNight() {
+        XCTAssertEqual(orb(2027, 1, 1, 17, 12, .night).along, 0, accuracy: 0.01)
+        XCTAssertEqual(orb(2027, 1, 2, 0, 36, .night).along, 0.5, accuracy: 0.01)
+        XCTAssertTrue(orb(2027, 1, 1, 22, 0, .night).isMoon); XCTAssertFalse(orb(2027, 1, 1, 12).isMoon)
+        // New moon January 7, 2027. Full moon January 22.
+        XCTAssertLessThan(orb(2027, 1, 7, 15, 0, .night).lit, 0.02); XCTAssertGreaterThan(orb(2027, 1, 22, 7, 0, .night).lit, 0.98)
+        XCTAssertTrue(orb(2027, 1, 14, 20, 0, .night).waxing); XCTAssertFalse(orb(2027, 1, 1, 20, 0, .night).waxing)
+    }
 }

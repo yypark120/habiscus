@@ -13,22 +13,56 @@ enum Daypart: String, CaseIterable {
         return sun.rising ? .morning : .evening
     }
 
+    /// Ending of the picture names for this light.
+    var suffix: String { self == .morning || self == .evening ? "-" + rawValue : "" }
+
     /// Dark mode always gets the night hill. Light mode never does, because dark text would be unreadable on it.
     func fitting(dark: Bool) -> Daypart { dark ? .night : self == .night ? .evening : self }
 }
 
 enum Sun {
-    /// Degrees above the horizon, and whether it's before solar noon. Low-precision formulas from the
-    /// Astronomical Almanac, good to well under a degree.
-    static func position(_ date: Date, latitude: Double, longitude: Double) -> (height: Double, rising: Bool) {
+    /// Hour angle and declination, in radians. Low-precision formulas from the Astronomical Almanac, good to well under a degree.
+    private static func place(_ date: Date, longitude: Double) -> (hour: Double, up: Double) {
         let rad = Double.pi / 180, n = date.timeIntervalSince1970 / 86400 + 2440587.5 - 2451545
         let mean = 280.460 + 0.9856474 * n, g = (357.528 + 0.9856003 * n) * rad
         let along = (mean + 1.915 * sin(g) + 0.020 * sin(2 * g)) * rad, tilt = (23.439 - 0.0000004 * n) * rad
         let right = atan2(cos(tilt) * sin(along), cos(along)), up = asin(sin(tilt) * sin(along))
         let sidereal = (280.46062 + 360.98564737 * n + longitude) * rad
-        let hour = remainder(sidereal - right, 2 * .pi)
-        let lat = latitude * rad
-        return (asin(sin(lat) * sin(up) + cos(lat) * cos(up) * cos(hour)) / rad, hour < 0)
+        return (remainder(sidereal - right, 2 * .pi), up)
+    }
+
+    /// Degrees above the horizon, and whether it's before solar noon.
+    static func position(_ date: Date, latitude: Double, longitude: Double) -> (height: Double, rising: Bool) {
+        let (hour, up) = place(date, longitude: longitude), lat = latitude * .pi / 180
+        return (asin(sin(lat) * sin(up) + cos(lat) * cos(up) * cos(hour)) * 180 / .pi, hour < 0)
+    }
+
+    /// Whether the sun is up, and how far through its day or night it is, from 0 to 1.
+    static func course(_ date: Date, latitude: Double, longitude: Double) -> (up: Bool, along: Double) {
+        let (hour, up) = place(date, longitude: longitude), lat = latitude * .pi / 180, edge = -0.833 * .pi / 180
+        // Half the length of the day. Near the poles it can last all day or not at all.
+        let half = acos(min(0.999, max(-0.999, (sin(edge) - sin(lat) * sin(up)) / (cos(lat) * cos(up)))))
+        if abs(hour) <= half { return (true, (hour + half) / (2 * half)) }
+        return (false, ((hour > 0 ? hour : hour + 2 * .pi) - half) / (2 * .pi - 2 * half))
+    }
+}
+
+/// Where the sun or the moon stands over the hill.
+struct Orb: Equatable {
+    var isMoon: Bool
+    /// From 0, where it comes up on the left, to 1, where it goes down on the right.
+    var along: Double
+    /// How much of the moon is lit, and whether that's growing.
+    var lit = 1.0, waxing = true
+
+    /// The sun crosses between sunrise and sunset, and the moon between sunset and sunrise. Dark mode by day shows the moon where the sun would be.
+    static func at(_ date: Date, daypart: Daypart, zone: TimeZone = .current) -> Orb {
+        let place = ZonePlaces.find(zone.identifier) ?? (40, Double(zone.secondsFromGMT(for: date)) / 240)
+        let (up, along) = Sun.course(date, latitude: place.latitude, longitude: place.longitude)
+        guard daypart == .night else { return Orb(isMoon: false, along: up ? along : along < 0.5 ? 1 : 0) }
+        // Days since a new moon (January 6, 2000, 18:14 UTC), over the length of a lunar month.
+        let age = ((date.timeIntervalSince1970 - 947_182_440) / 86400 / 29.530588853).truncatingRemainder(dividingBy: 1)
+        return Orb(isMoon: true, along: along, lit: (1 - cos(2 * .pi * age)) / 2, waxing: age < 0.5)
     }
 }
 

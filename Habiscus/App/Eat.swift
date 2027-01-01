@@ -2,6 +2,7 @@ import SwiftUI
 
 /// What to eat at each meal, from today's Michigan Dining menus.
 struct EatView: View {
+    @State private var peek = Peek()
     @Environment(Store.self) private var store
     @State private var dining = DiningLoader.shared
     @State private var date = ""
@@ -36,7 +37,7 @@ struct EatView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                HillHeader(title: "Eat", cast: [.init(kind: .diet, awake: store.log(store.today).isDone(.diet))], clear: 186) {
+                HillHeader(title: "Eat", cast: [.init(kind: .diet, awake: store.log(store.today).isDone(.diet))], peek: peek, clear: 186) {
                     HStack(spacing: 8) {
                         Button("Previous day", systemImage: "chevron.left") { step(-1) }.accessibilityLabel("Previous day").disabled(date <= first)
                         Button("Choose a day", systemImage: "calendar") { Feedback.play(.tap); dating = true }.accessibilityLabel("Choose a day")
@@ -63,7 +64,7 @@ struct EatView: View {
             #if DEBUG
             .defaultScrollAnchor(Demo.value("-anchor") == "mid" ? .center : Demo.value("-anchor") == "end" ? .bottom : .top)
             #endif
-            .ignoresSafeArea(edges: .top).sharpHill(168).background(Palette.page)
+            .ignoresSafeArea(edges: .top).sharpHill(168, peek: peek).background(Palette.page)
             .navigationTitle("Eat").toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $comparing) {
                 subpage("Other halls") { halls }.task { if ranking.isEmpty { await compare() } }
@@ -157,9 +158,10 @@ struct EatView: View {
             (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 Button("Add food", systemImage: "plus") { Feedback.play(.tap); adding = true }
                 if !log.meals.isEmpty { Button("\(log.meals.count) logged") { Feedback.play(.tap); eating = true } }
-                NavigationLink { FoodPlanForm() } label: { Label("Food plan", systemImage: "slider.horizontal.3") }
+                if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                NavigationLink { FoodPlanForm() } label: { Label("Food plan", systemImage: "slider.horizontal.3").labelStyle(.iconOnly) }.buttonStyle(QuietButton(round: true))
             }
-            .font(.subheadline.weight(.medium)).lineLimit(1).buttonStyle(.glass)
+            .buttonStyle(QuietButton())
         }
         .tile()
     }
@@ -177,7 +179,7 @@ struct EatView: View {
             Button { Feedback.play(.tap); comparing = true } label: { Label("Other halls", systemImage: "building.2.fill").frame(maxWidth: .infinity, minHeight: 28) }
             if isServed { NavigationLink { subpage("Full menu") { everything } } label: { Label("Full menu", systemImage: "list.bullet").frame(maxWidth: .infinity, minHeight: 28) } }
         }
-        .font(.subheadline.weight(.medium)).buttonStyle(.glass)
+        .buttonStyle(QuietButton(fill: Palette.card))
     }
     private func subpage(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         ScrollView { content().padding(14) }.foregroundStyle(Palette.ink).background(Palette.page).navigationTitle(title).navigationBarTitleDisplayMode(.inline).pageSounds()
@@ -197,7 +199,7 @@ struct EatView: View {
                 if problem == .needsCheck || problem == .changed { Button("Open the site") { checking = true } }
                 if problem != nil { Button("Try again") { Task { await dining.load([hall], date: date, fresh: true); replan(chooseMeal: true) } } }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(QuietButton())
         }
     }
 
@@ -229,8 +231,8 @@ struct EatView: View {
                 mealTitle
                 HStack(spacing: 8) {
                 if options.count > 1 {
-                    Button { Feedback.play(.rustle); pick = (pick + 1) % options.count; withAnimation { plate = options[pick] } } label: { Label("Swap", systemImage: "arrow.triangle.2.circlepath").frame(minHeight: 24) }
-                        .font(.subheadline.weight(.medium)).buttonStyle(.glass).fixedSize()
+                    Button { Feedback.play(.rustle); pick = (pick + 1) % options.count; withAnimation { plate = options[pick] } } label: { Label("Swap", systemImage: "arrow.triangle.2.circlepath").labelStyle(.iconOnly) }
+                        .buttonStyle(QuietButton(round: true))
                 }
                 if !plate.items.isEmpty { Button { log() } label: { AddPill() }.buttonStyle(.plain).accessibilityLabel(logged ? "Add \(meal.lowercased()) again" : "Add \(meal.lowercased())") }
                 }

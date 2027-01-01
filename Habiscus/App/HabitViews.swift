@@ -93,13 +93,12 @@ struct HabitChip: View {
         HStack(spacing: 9) {
             HabitIcon(habit: habit, size: 34).progressRing(done ? 1 : Double(amount) / Double(max(habit.goal, 1)), done: done, tint: habit.tint.color)
             VStack(alignment: .leading, spacing: 0) {
-                Text(habit.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
+                Text(habit.title).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
                 if habit.kind != .check { Text("\(amount) of \(habit.goal)\(habit.kind == .minutes ? " min" : "")").font(.caption).foregroundStyle(Palette.soft).contentTransition(.numericText(value: Double(amount))) }
             }
             .multilineTextAlignment(.leading)
         }
-        .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 7).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-        .background(done ? habit.tint.color.opacity(0.14) : Palette.well.opacity(0.6), in: .rect(cornerRadius: 16)).contentShape(.rect(cornerRadius: 16))
+        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(.rect)
     }
 }
 

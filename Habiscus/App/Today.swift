@@ -22,8 +22,7 @@ struct TodayView: View {
                 }
                 .padding(.bottom, 10)
             }
-            .ignoresSafeArea(edges: .top).sharpHill(244)
-            .onScrollGeometryChange(for: Double.self) { max(0, -$0.contentOffset.y - $0.contentInsets.top).rounded() } action: { _, d in peek.pulled(d) }
+            .ignoresSafeArea(edges: .top).sharpHill(244, peek: peek)
             .onChange(of: router.toHabits, initial: true) { _, n in if n > 0 { withAnimation { scroll.scrollTo("habits", anchor: .center) } } }
             #if DEBUG
             .defaultScrollAnchor(Demo.value("-anchor") == "mid" ? .center : .top)

@@ -2,6 +2,7 @@ import Observation
 import SwiftUI
 import UIKit
 import UserNotifications
+import WidgetKit
 
 /// All app data. One JSON file per day plus settings and books, kept in Documents so they show up
 /// in the Files app and can be copied out.
@@ -36,6 +37,7 @@ final class Store {
         markAll()
         applyFeedback()
         refreshDay()
+        share()
     }
 
     private var isDemo: Bool {
@@ -111,6 +113,7 @@ final class Store {
         if d.isComplete && !before.isComplete { blooms += 1; Feedback.play(.bloom) }
         else if d.doneCount > before.doneCount { Feedback.play(.wake) }
         Notifier.reschedule(self)
+        share()
     }
 
     func updateSettings(_ change: (inout AppSettings) -> Void) {
@@ -127,6 +130,18 @@ final class Store {
         // Later days count too, since a meal can be added ahead.
         if settings.goals != before.goals { for k in days.keys where k >= today { update(k) { $0.goals = settings.goals } } }
         Notifier.reschedule(self)
+        share()
+    }
+
+    @ObservationIgnored private var shared: WidgetData?
+    /// Gives the widgets their numbers, when any of them changed.
+    private func share() {
+        let g = WidgetData(settings: settings, days: days, today: today)
+        guard g != shared, let file = WidgetData.file else { return }
+        do { try JSONEncoder().encode(g).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } catch { return } // the log itself is safe, so this isn't worth an alert
+        var u = file, v = URLResourceValues(); v.isExcludedFromBackup = true; try? u.setResourceValues(v)
+        shared = g
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Puts every setting back to how it started. Your days, photos, books and day 1 stay.
@@ -145,6 +160,7 @@ final class Store {
         days = [:]; books = []
         resetSettings()
         updateSettings { $0.starts = [today] }
+        share()
     }
 
     /// For SwiftUI controls that edit a setting directly.
@@ -157,7 +173,11 @@ final class Store {
         write(books, root.appending(path: "books.json"))
     }
 
-    func deleteBook(_ id: UUID) {
+    func hasReading(_ b: Book) -> Bool { days.values.contains { $0.reading.contains { $0.bookID == b.id } } }
+
+    /// Takes a book off the list. The reading logged in it stays in your days unless `reading` is true.
+    func deleteBook(_ id: UUID, reading: Bool = false) {
+        if reading { for k in days.keys where days[k]!.reading.contains(where: { $0.bookID == id }) { update(k) { $0.reading.removeAll { $0.bookID == id } } } }
         books.removeAll { $0.id == id }
         write(books, root.appending(path: "books.json"))
     }
@@ -192,7 +212,7 @@ final class Store {
 
     func refreshDay(now: Date = Date()) {
         let k = Day.key(for: now, rolloverHour: settings.rolloverHour)
-        if k != today { today = k }
+        if k != today { today = k; share() }
         // Save a snapshot for any earlier day that was logged but never saved.
         for (key, d) in days where key < today && d.hasContent && d.snapshot == nil { saveSnapshot(key) }
     }

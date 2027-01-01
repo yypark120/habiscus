@@ -50,11 +50,39 @@ final class BookTests: XCTestCase {
         XCTAssertFalse(similar([.habits], [read(first.uppercased() + ": A Subtitle")]).contains { $0.book.title == first })
     }
     func testContrast() {
-        XCTAssertEqual(contrast([.habits], [read("Atomic Habits", 1)])[0].book.title, "Four Thousand Weeks")
+        XCTAssertEqual(contrast([], [read("Atomic Habits", 1)])[0].book.title, "Four Thousand Weeks")
         let p = contrast([.design, .technology])
         XCTAssertEqual(p.count, 2)
-        for b in p { XCTAssertFalse([.design, .technology].contains(b.book.topics[0]), b.book.title); XCTAssertEqual(b.why, b.book.topics[0].label) }
+        for b in p { XCTAssertEqual(b.why, b.book.topics[0].label) }
         XCTAssertTrue(Set(similar([.design, .technology]).map(\.id)).isDisjoint(with: p.map(\.id)))
+    }
+    /// "Different" never shows a topic you checked, not even as a book's second topic or as the other side of one you read.
+    func testDifferentLeavesOutWhatYouChecked() {
+        for i in [[Topic.habits], [.design, .data, .habits], Topic.allCases.filter { ![.history, .philosophy, .memoir].contains($0) }] {
+            let read = [read("Atomic Habits", 1), read("Data Feminism", 1)]
+            for page in 0..<12 { for b in contrast(i, read, page: page) { XCTAssertTrue(Set(b.book.topics).isDisjoint(with: i), "\(b.book.title) \(b.book.topics)") } }
+            XCTAssertEqual(contrast(i, read).count, 2)
+        }
+        XCTAssertTrue(contrast(Topic.allCases).isEmpty)
+    }
+    /// "More like mine" stays within three topics that go together.
+    func testSimilarStaysWithinThreeTopics() {
+        for i in [[Topic.habits], [.design, .nature], [.design, .data, .habits], Topic.allCases] {
+            for r in [[], [read("Data Feminism", 1)]] { for page in 0..<20 {
+                let t = BookPicker.taste(interests: i, books: r, passed: [], today: today), near = BookPicker.closest(t, interests: i, nonfiction: true, page: page)
+                XCTAssertEqual(Set(near).count, 3)
+                for b in similar(i, r, page: page) { XCTAssertTrue(Set(b.book.topics).isSubset(of: near), b.book.title) }
+            } }
+        }
+        // A book you liked sets the direction, and books that share both of its topics come first.
+        let p = similar(Topic.allCases, [read("Data Feminism", 1)])
+        XCTAssertEqual(Set(p[0].book.topics), [.data, .society])
+        XCTAssertEqual(p[0].why, "Because you read Data Feminism")
+        // One interest still has plenty to show before anything repeats.
+        let pages = (0..<4).flatMap { similar([.fiction], nonfiction: false, page: $0).map(\.id) }
+        XCTAssertEqual(Set(pages).count, 12)
+        // With nothing to go on, each page starts from another topic.
+        XCTAssertNotEqual(similar(Topic.allCases)[0].book.topics[0], similar(Topic.allCases, page: 1)[0].book.topics[0])
     }
     func testFictionOnlyWhenAllowed() {
         XCTAssertFalse(similar([.fiction, .history]).contains { $0.book.topics.contains(.fiction) })

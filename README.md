@@ -11,8 +11,9 @@ There is no account, and nothing you log is uploaded. Your log stays on your pho
 - **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. A plate has one or two main dishes, and you can make each meal lighter or heavier. The targets come from the weight, height and goal you type in.
 - **Eating out or at home:** take a photo and the app guesses the foods and amounts. You can correct all of it, or search the USDA food list yourself.
 - **Move:** the two workouts start out as a morning run and a lifting plan. The plan starts as a beginner full-body routine on Monday, Wednesday and Friday, with easy cardio, stretching or core on the other days. To use your own, type it in, paste it, or take a photo of it. The photo is read on your phone, and you check the result before it's saved. You can also let the app pick a different workout each day in place of a plan.
-- **Books:** suggestions based on your interests and how you rate what you read. Some are close to what you liked and some are deliberately different. Each book has links that search for it at the U-M Library, U-M OverDrive and the Ann Arbor District Library.
+- **Books:** suggestions based on your interests and how you rate what you read. You can ask for books like the ones you read, which come from at most three related categories, or for something different, which only comes from categories you haven't checked. You can edit or remove any book you've added. Each book has links that search for it at the U-M Library, U-M OverDrive and the Ann Arbor District Library.
 - **Journey:** daily snapshots, a photo timelapse and a weight trend.
+- **Widgets:** the Home Screen widget shows your day count, today's checklist and one of the six creatures, which changes every two hours. The Lock Screen widgets show the day count and your water.
 
 ## What you can change
 
@@ -26,7 +27,7 @@ The first time you open the app, a short setup goes through each tab and asks fo
 
 Diets go by Michigan Dining's own labels, allergen lists and dish names. The app can't check halal or kosher certification or cross-contact, so ask the dining staff if that matters to you. Few dishes are labeled kosher: 15 of 532 dishes on the January 13, 2027 menus of eight halls.
 
-The hill has morning, midday, evening and night light, and the app goes dark at night. It works out sunrise and sunset from your phone's clock and time zone, so it never asks for your location. Under **Look and sound** in Settings you can choose light, dark or automatic. Automatic follows the time of day, or your iPhone's setting if you'd rather.
+The hill has morning, midday, evening and night light. The sun crosses the sky during the day, the moon and stars come out after sunset, and the app goes dark at night. It works out sunrise and sunset from your phone's clock and time zone, so it never asks for your location. Under **Look and sound** in Settings you can choose light, dark or automatic. Automatic follows the time of day, or your iPhone's setting if you'd rather.
 
 ## Health and safety
 
@@ -52,7 +53,7 @@ I tested it on 30 weighed cafeteria plates that I had not used to adjust its por
 ## For developers
 
 - `swift test` runs the rules for days, habits, food, workouts and books on a Mac.
-- `Habiscus/Core` holds the rules and `Habiscus/App` holds the screens.
+- `Habiscus/Core` holds the rules, `Habiscus/App` holds the screens and `HabiscusWidgets` holds the widgets. The app writes the numbers the widgets show to a small file on the phone, and the widgets read it from there.
 - `tools/render_art.sh` redraws the creatures, the hill and the icons. You only need it if you change the art.
 - If the Eat tab says it couldn't read the page, the dining site has probably changed. `Habiscus/Core/DiningScript.swift` is the part that reads it.
 - `Habiscus/personal.json` is optional. It sets starting values for a fresh install, using the field names of `AppSettings` in `Habiscus/Core/Models.swift`. Git ignores it, along with `Local.xcconfig` and `backups/`.

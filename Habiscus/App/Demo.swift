@@ -14,6 +14,9 @@ enum Demo {
         return a.firstIndex(of: flag).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil }
     }
 
+    /// `-hour 14.5` sets the sky to 2:30 PM today.
+    nonisolated static var clock: Date? { value("-hour").flatMap(Double.init).map { Calendar.current.startOfDay(for: Date()) + $0 * 3600 } }
+
     static func fill(_ s: Store) {
         let n = 23
         s.updateSettings { $0.onboarded = value("-welcome") == nil; $0.starts = [Day.adding(-n, to: s.today)]; $0.sounds = false
@@ -122,6 +125,8 @@ enum Demo {
         case "meals": MealsForm()
         case "books": InterestsForm()
         case "health": HealthPage()
+        case "credits": CreditsPage()
+        case "privacy": PrivacyForm()
         default: EmptyView()
         }
     }

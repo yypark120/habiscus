@@ -298,6 +298,8 @@ struct HillHeader<Extra: View>: View {
     struct Actor: Identifiable { var kind: TaskKind, awake: Bool, size = 104.0; var id: TaskKind { kind } }
     var title: String
     var cast: [Actor]
+    /// How far the page is pulled down. The hill comes closer and the cast hides, as on Today.
+    var peek: Peek
     /// Room the buttons take, so the cast stands clear of them.
     var clear = 138.0
     @ViewBuilder var extra: Extra
@@ -307,18 +309,20 @@ struct HillHeader<Extra: View>: View {
 
     var body: some View {
         Color.clear.frame(height: height)
-            .overlay(alignment: .top) { Hill().offset(y: -110) }
+            .overlay { Hillside(cut: 96).modifier(Zoom(peek: peek)) }
             .overlay(alignment: .bottom) { PageEdge() }
-            .clipped()
+            .clipShape(OpenTop())
             .overlay(alignment: .topTrailing) {
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(cast) { a in
-                        PlayfulCritter(kind: a.kind, awake: a.awake, size: a.size, onHill: true, sprout: cast.firstIndex { $0.kind == a.kind }, cue: cues[a.kind], performs: true)
+                        let place = cast.firstIndex { $0.kind == a.kind } ?? 0
+                        HidingCritter(kind: a.kind, awake: a.awake, size: a.size, place: place, peek: peek, giggles: place == 0, cue: cues[a.kind])
                             .alignmentGuide(.bottom) { $0.height * Critter.feet }
                             .padding(.horizontal, -a.size * 0.14)
                     }
                 }
                 .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : clear) // clear of the buttons
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).modifier(Zoom(peek: peek))
             }
             .overlay(alignment: .topLeading) {
                 HStack {
@@ -333,7 +337,7 @@ struct HillHeader<Extra: View>: View {
     }
 }
 extension HillHeader where Extra == EmptyView {
-    init(title: String, cast: [Actor]) { self.init(title: title, cast: cast) { EmptyView() } }
+    init(title: String, cast: [Actor], peek: Peek) { self.init(title: title, cast: cast, peek: peek) { EmptyView() } }
 }
 
 /// The page's rounded top edge, laid over the foot of a hill.
@@ -345,7 +349,11 @@ struct PageEdge: View {
 extension View {
     /// For a page that scrolls under a hill: the grass stays sharp at the top edge, where iOS would blur it.
     /// Once the hill is out of the way, the page's own colour sits behind the clock instead.
-    func sharpHill(_ height: Double) -> some View { modifier(SharpHill(height: height)) }
+    /// Tells `peek` how far the page is pulled down past its top.
+    func sharpHill(_ height: Double, peek: Peek) -> some View {
+        modifier(SharpHill(height: height))
+            .onScrollGeometryChange(for: Double.self) { max(0, -$0.contentOffset.y - $0.contentInsets.top).rounded() } action: { _, d in peek.pulled(d) }
+    }
 }
 private struct SharpHill: ViewModifier {
     var height: Double

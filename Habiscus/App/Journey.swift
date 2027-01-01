@@ -3,6 +3,7 @@ import SwiftUI
 
 struct JourneyView: View {
     enum Page: String, CaseIterable { case days = "Days", lapse = "Timelapse", weight = "Weight", books = "Books" }
+    @State private var peek = Peek()
     @Environment(Router.self) private var router
     @Environment(Store.self) private var store
     private var pages: [Page] { Page.allCases.filter { $0 != .weight || store.settings.isShown(QuickTool.weight) } }
@@ -25,7 +26,7 @@ struct JourneyView: View {
         @Bindable var router = router
         NavigationStack {
             ScrollView {
-                HillHeader(title: "Journey", cast: cast)
+                HillHeader(title: "Journey", cast: cast, peek: peek)
                 VStack(spacing: 8) {
                     Segments("View", selection: $router.journey, pages.map { ($0, $0.rawValue) })
                     ZStack(alignment: .top) {
@@ -41,7 +42,7 @@ struct JourneyView: View {
                 .padding(.horizontal, 14).padding(.bottom, 10)
             }
             .onChange(of: pages, initial: true) { if !pages.contains(router.journey) { router.journey = .days } }
-            .ignoresSafeArea(edges: .top).sharpHill(168).background(Palette.page)
+            .ignoresSafeArea(edges: .top).sharpHill(168, peek: peek).background(Palette.page)
             .navigationTitle("Journey").toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { DayDetail(key: $0) }
         }

@@ -12,6 +12,7 @@ struct HabiscusApp: App {
         WindowGroup {
             RootView().environment(store).environment(router)
                 .tint(Palette.moss).fontDesign(.rounded)
+                .onOpenURL { router.open($0) }
         }
     }
 }
@@ -55,6 +56,15 @@ final class Router {
         }
     }
 
+    /// A tap on a widget: habiscus://water, habiscus://today and so on.
+    func open(_ url: URL) {
+        let store = Store.shared
+        guard url.scheme == "habiscus", store.settings.onboarded, !setup else { return }
+        store.refreshDay(); sheet = nil
+        guard let t = url.host().flatMap(TaskKind.init), t != .water else { tab = .today; return }
+        open(t, key: store.today)
+    }
+
     func open(_ task: TaskKind, key: String) {
         switch task {
         case .main, .outdoor: workout = task; tab = .move
@@ -80,6 +90,7 @@ struct RootView: View {
     private static var now: Daypart {
         #if DEBUG
         if let p = Demo.value("-sun").flatMap(Daypart.init) { return p }
+        if let d = Demo.clock { return .at(d) }
         #endif
         return .at(Date())
     }

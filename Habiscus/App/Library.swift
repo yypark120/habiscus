@@ -9,6 +9,7 @@ struct BooksPage: View {
     @State private var editing: Book?
     @State private var looking: BookPick?
     @State private var choosing = false
+    @State private var removing: Book?
 
     var body: some View {
         let s = store.settings, now = store.books.filter { $0.finishedOn == nil }, done = store.books.filter { $0.finishedOn != nil }.sorted { $0.finishedOn! > $1.finishedOn! }
@@ -20,15 +21,18 @@ struct BooksPage: View {
         Card(title: "Reading now") {
             ForEach(now) { b in
                 let read = store.pagesRead(b)
-                Button { editing = b } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(b.title).font(.headline)
-                        Text([b.author, store.progress(b)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
-                        if let t = b.totalPages, t > 0 { Meter(value: Double(read) / Double(t), tint: TaskKind.reading.color) }
+                HStack(spacing: 8) {
+                    Button { editing = b } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(b.title).font(.headline)
+                            Text([b.author, store.progress(b)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
+                            if let t = b.totalPages, t > 0 { Meter(value: Double(read) / Double(t), tint: TaskKind.reading.color) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    options(b)
                 }
-                .buttonStyle(.plain)
             }
             Button(now.isEmpty ? "Add a book" : "Log reading", systemImage: "plus") { Feedback.play(.tap); router.sheet = .reading(store.today) }.buttonStyle(.glass)
         }
@@ -55,22 +59,32 @@ struct BooksPage: View {
                         .buttonStyle(.plain)
                         Spacer()
                         Picker("Rating", selection: .init(get: { b.rating }, set: { var c = b; c.rating = $0; store.saveBook(c) })) { Ratings() }.pickerStyle(.menu).fixedSize()
+                        options(b)
                     }
                 }
             }
         }
         Color.clear.frame(height: 0)
             .sheet(item: $editing) { BookEditor(book: $0).fontDesign(.rounded).tint(Palette.moss) }
+            .removes($removing)
             .sheet(item: $looking) { BookDetails(pick: $0).fontDesign(.rounded).tint(Palette.moss) }
             .sheet(isPresented: $choosing) {
                 NavigationStack { InterestsForm().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { choosing = false } } } }.fontDesign(.rounded).tint(Palette.moss)
             }
     }
 
+    private func options(_ b: Book) -> some View {
+        Menu {
+            Button("Edit", systemImage: "pencil") { Feedback.play(.tap); editing = b }
+            Button("Remove", systemImage: "trash", role: .destructive) { Feedback.play(.tap); removing = b }
+        } label: { MoreDots() }
+        .buttonStyle(.plain).accessibilityLabel("Options for \(b.title)")
+    }
+
     private func picks(_ list: [BookPick]) -> some View {
         Card(title: "What to read next") {
             Segments("Suggestions", selection: $different, [(false, "More like mine"), (true, "Different")]).onChange(of: different) { more = 0 }
-            if list.isEmpty { Note("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
+            if list.isEmpty { Note(different ? "You checked every category. Uncheck a few to see something different." : "Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(list) { p in
                 HStack(spacing: 8) {
                     Button { Feedback.play(.tap); looking = p } label: {
@@ -83,7 +97,7 @@ struct BooksPage: View {
                     .buttonStyle(.plain).accessibilityLabel("\(p.book.title), \(p.book.author), \(p.book.topics[0].label)").accessibilityHint("Shows details and where to read it")
                     Menu {
                         PickActions(pick: p)
-                    } label: { Image(systemName: "ellipsis").frame(width: 36, height: 36).background(Palette.well, in: .circle).frame(width: 44, height: 44).contentShape(.rect) }
+                    } label: { MoreDots() }
                     .buttonStyle(.plain).accessibilityLabel("Choose \(p.book.title)")
                 }
             }
@@ -95,6 +109,27 @@ struct BooksPage: View {
         }
     }
 
+}
+
+private struct MoreDots: View {
+    var body: some View { Image(systemName: "ellipsis").frame(width: 36, height: 36).background(Palette.well, in: .circle).frame(width: 44, height: 44).contentShape(.rect) }
+}
+
+extension View {
+    /// Asks before taking a book off your list, and what to do with the reading you logged in it.
+    func removes(_ book: Binding<Book?>, then: @escaping () -> Void = {}) -> some View { modifier(RemoveBook(book: book, then: then)) }
+}
+private struct RemoveBook: ViewModifier {
+    @Binding var book: Book?
+    var then: () -> Void
+    @Environment(Store.self) private var store
+    func body(content: Content) -> some View {
+        let logged = book.map(store.hasReading) ?? false
+        content.confirmationDialog("Remove \(book?.title ?? "")?", isPresented: .init(get: { book != nil }, set: { if !$0 { book = nil } }), titleVisibility: .visible, presenting: book) { b in
+            Button(logged ? "Remove book, keep logged reading" : "Remove", role: .destructive) { store.deleteBook(b.id); then() }
+            if logged { Button("Remove book and its logged reading", role: .destructive) { store.deleteBook(b.id, reading: true); then() } }
+        } message: { _ in if logged { Text("Without its logged reading, a day may no longer meet your reading goal.") } }
+    }
 }
 
 /// What you can do with a suggestion.
@@ -213,7 +248,7 @@ struct BookEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State var book: Book
-    @State private var removing = false
+    @State private var removing: Book?
     var body: some View {
         NavigationStack {
             Form {
@@ -228,16 +263,14 @@ struct BookEditor: View {
                     if book.finishedOn != nil { Picker("How was it?", selection: $book.rating) { Ratings() } }
                 }
                 if !book.title.trimmingCharacters(in: .whitespaces).isEmpty { WhereToRead(title: book.title, author: book.author) }
-                Section { Button("Delete book", role: .destructive) { Feedback.play(.tap); removing = true }.foregroundStyle(Palette.red) }
+                Section { Button("Remove book", role: .destructive) { Feedback.play(.tap); removing = book }.foregroundStyle(Palette.red) }
             }
             .formPage().navigationTitle("Book").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { store.saveBook(book); dismiss() }.disabled(book.title.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
-            .confirmationDialog("Delete \(book.title)?", isPresented: $removing, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { store.deleteBook(book.id); dismiss() }
-            } message: { Text("Pages you've logged still count.") }
+            .removes($removing) { dismiss() }
         }
     }
 }

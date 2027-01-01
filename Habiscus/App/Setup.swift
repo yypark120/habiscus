@@ -246,7 +246,7 @@ private struct SetupHill: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
-                Hill().offset(y: big ? (height - 410) * 0.65 : -18).frame(width: w, height: h, alignment: .top).clipped()
+                Hillside(cut: big ? (410 - height) * 0.65 : 18).frame(width: w, height: h).clipped()
                 ForEach(Array(TaskKind.allCases.enumerated()), id: \.element) { n, t in
                     let s = spot(t), size = w * s.size
                     PlayfulCritter(kind: t, awake: awake > n || !big, size: size, nudge: hops, onHill: true, grass: false, cue: cues[t])

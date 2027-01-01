@@ -21,9 +21,9 @@ if xcrun devicectl device info apps --device "$PHONE" --bundle-id $ID 2>/dev/nul
     --source Documents --destination "$B" >/dev/null || { echo "Backup failed, so nothing was installed."; exit 1; }
 fi
 
-# Set aside this app's cached signing profiles so Xcode issues a fresh one with a full 7 days.
+# Set aside the app's and the widgets' cached signing profiles so Xcode issues a fresh one with a full 7 days.
 for p in ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovision(N); do
-  if security cms -D -i "$p" 2>/dev/null | grep -q "\.$ID<"; then mkdir -p build/old-profiles; mv "$p" build/old-profiles/; fi
+  if security cms -D -i "$p" 2>/dev/null | grep -qE "\.$ID(\.widgets)?<"; then mkdir -p build/old-profiles; mv "$p" build/old-profiles/; fi
 done
 
 echo "Building"

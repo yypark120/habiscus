@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MoveView: View {
+    @State private var peek = Peek()
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
 
@@ -16,7 +17,7 @@ struct MoveView: View {
                 }
                 .padding(.horizontal, 14).padding(.bottom, 10)
             }
-            .ignoresSafeArea(edges: .top).sharpHill(168).background(Palette.page)
+            .ignoresSafeArea(edges: .top).sharpHill(168, peek: peek).background(Palette.page)
             .navigationTitle("Move").toolbarVisibility(.hidden, for: .navigationBar)
         }
     }
@@ -26,7 +27,7 @@ struct MoveView: View {
         let log = store.log(store.today)
         return HillHeader(title: "Move", cast: [TaskKind.outdoor, .main].map { t in
             .init(kind: t, awake: log.isDone(t) || log[keyPath: Store.path(t)].runningSince != nil, size: router.workout == t ? 104 : 76)
-        })
+        }, peek: peek)
     }
 }
 
@@ -60,7 +61,7 @@ struct WorkoutView: View {
                 }
                 NavigationLink { RoutinesForm() } label: { Label("My workouts", systemImage: "slider.horizontal.3") }
             }
-            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).padding(.leading, 14)
+            .labelStyle(.iconOnly).buttonStyle(QuietButton(fill: Palette.card, round: true)).padding(.leading, 14)
             timer(s)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(plan.exercises) { e in
@@ -72,7 +73,6 @@ struct WorkoutView: View {
                             d[keyPath: path].plan = p
                         }
                     }
-                    if e.id != plan.exercises.last?.id { Divider() }
                 }
             }
             .tile().fixedSize(horizontal: false, vertical: true)
@@ -90,8 +90,8 @@ struct WorkoutView: View {
                     Text("\(m) min").font(.title2.bold())
                     if m >= goal { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss).accessibilityLabel("Done") }
                     if !type.isAccessibilitySize { Spacer() }
-                    Button("Edit") { Feedback.play(.tap); minutes = m; finishing = true }.buttonStyle(.glass)
-                    Button("Undo") { Feedback.play(.rustle); store.update(key) { $0[keyPath: path].minutes = nil } }.buttonStyle(.glass)
+                    Button("Edit") { Feedback.play(.tap); minutes = m; finishing = true }.buttonStyle(QuietButton())
+                    Button("Undo") { Feedback.play(.rustle); store.update(key) { $0[keyPath: path].minutes = nil } }.buttonStyle(QuietButton())
                 }
                 if m < goal { Note("\(goal - m) more minutes to count today.").font(.subheadline).foregroundStyle(Palette.soft) }
             } else {
@@ -104,7 +104,7 @@ struct WorkoutView: View {
                         Label(s.runningSince != nil ? "Pause" : s.bankedSeconds > 0 ? "Resume" : "Start", systemImage: s.runningSince != nil ? "pause.fill" : "play.fill").frame(minHeight: 30)
                     }
                     .buttonStyle(MainButton())
-                    Button { Feedback.play(.tap); minutes = s.elapsed(at: Date()) >= 60 ? Int(s.elapsed(at: Date()) / 60) : goal; finishing = true } label: { Text("Finish").frame(minHeight: 30) }.buttonStyle(.glass)
+                    Button { Feedback.play(.tap); minutes = s.elapsed(at: Date()) >= 60 ? Int(s.elapsed(at: Date()) / 60) : goal; finishing = true } label: { Text("Finish") }.buttonStyle(QuietButton())
                 }
                 let going = s.runningSince != nil || s.bankedSeconds > 0
                 HStack(spacing: 12) {
@@ -182,10 +182,10 @@ struct ExerciseRow: View {
             var e = exercise; e.setsDone = on && i == exercise.setsDone - 1 ? i : i + 1
             withAnimation(.snappy) { onChange(e) }
         } label: {
-            Image(systemName: on ? "leaf.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Palette.moss : Palette.soft)
+            Image(systemName: on ? "leaf.circle.fill" : "circle").font(.title2.weight(on ? .regular : .ultraLight)).foregroundStyle(on ? Palette.moss : Palette.soft)
                 .contentTransition(.symbolEffect(.replace)).frame(width: exercise.sets > 4 ? 28 : 32, height: 44).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityLabel(exercise.sets > 1 ? "Set \(i + 1)" : exercise.name).accessibilityValue(on ? "done" : "not done")
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge).buttonStyle(.plain).accessibilityLabel(exercise.sets > 1 ? "Set \(i + 1)" : exercise.name).accessibilityValue(on ? "done" : "not done")
     }
 
     var body: some View {
@@ -207,8 +207,8 @@ struct ExerciseRow: View {
                     ForEach(0..<max(exercise.sets, 1), id: \.self) { i in tick(i) }
                     if lifts {
                         TextField(hint.map(unit.number) ?? unit.rawValue, value: .init(get: { exercise.weight.map(unit.shown) }, set: { var e = exercise; e.weight = $0.map(unit.stored); onChange(e) }), format: .number.precision(.fractionLength(0...1)))
-                            .keyboardType(.decimalPad).focused($typing).multilineTextAlignment(.center).font(.subheadline).frame(width: 46, height: 34)
-                            .padding(.horizontal, 4).background(Palette.well, in: .capsule).padding(.leading, 4)
+                            .keyboardType(.decimalPad).focused($typing).multilineTextAlignment(.center).font(.subheadline).frame(width: type.isAccessibilitySize ? 80 : 46, height: 34).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                            .overlay(alignment: .bottom) { Capsule().fill(Palette.soft.opacity(typing ? 1 : 0.5)).frame(height: 1).padding(.horizontal, 4).offset(y: -4) }.padding(.leading, 8)
                             .accessibilityLabel("\(exercise.name), weight in \(unit.label.lowercased())").accessibilityHint(hint.map { "Last time \(unit.text($0))" } ?? "")
                     }
                 }

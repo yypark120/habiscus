@@ -17,20 +17,19 @@ struct TodayBoard: View {
         ForEach(store.settings.shownCards) { c in
             switch c {
             case .water: water(log).id("water")
-            case .workouts: SideBySide(spacing: 8) { workout(.outdoor, log); workout(.main, log) }
+            case .workouts: SideBySide(spacing: 8) { workout(.outdoor, log); workout(.main, log) }.tile()
             case .food: food(log)
             case .habits: habits(log).id("habits")
             case .mood: mood(log)
-            case .tools: HStack(spacing: 8) { ForEach(store.settings.shownTools) { tool($0, log) } }
+            case .tools: HStack(spacing: 0) { ForEach(store.settings.shownTools) { tool($0, log) } }.tile()
             }
         }
         .foregroundStyle(Palette.ink)
         .sheet(isPresented: $meals) { MealsPage(key: key) }
     }
 
-    private func heading(_ title: String, _ icon: String? = nil, tint: Color = Palette.soft, done: Bool) -> some View {
+    private func heading(_ title: String, done: Bool) -> some View {
         HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint).accessibilityHidden(true) }
             Text(title).crayon(.headline).lineLimit(1).fixedSize()
             if done { Image(systemName: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Palette.moss).accessibilityLabel("Done") }
         }
@@ -39,15 +38,15 @@ struct TodayBoard: View {
 
     private func water(_ log: DayLog) -> some View {
         let unit = store.settings.waterUnit, bottle = store.settings.bottleOz
-        let amount = Text("\(unit.number(log.waterTotal, bottle: bottle)) of \(unit.text(log.goals.waterOz, bottle: bottle))").font(.subheadline.weight(.semibold)).contentTransition(.numericText(value: Double(log.waterTotal)))
+        let amount = Text("\(unit.number(log.waterTotal, bottle: bottle)) of \(unit.text(log.goals.waterOz, bottle: bottle))").font(.subheadline).foregroundStyle(Palette.soft).contentTransition(.numericText(value: Double(log.waterTotal)))
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                heading("Water", "drop.fill", tint: Palette.water, done: log.isDone(.water))
-                if !big { amount }
+                heading("Water", done: log.isDone(.water))
                 Spacer(minLength: 0)
+                if !big { amount }
                 if !log.water.isEmpty {
                     Button("Undo", systemImage: "arrow.uturn.backward") { Feedback.play(.back); withAnimation { store.update(key) { _ = $0.water.popLast() } } }
-                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Palette.soft).frame(width: 44, height: 32).contentShape(.rect).padding(.vertical, -4)
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Palette.soft).frame(width: 44, height: 44).dynamicTypeSize(...DynamicTypeSize.xxLarge).contentShape(.rect).padding(.vertical, -12).padding(.trailing, -12)
                 }
             }
             if big { amount }
@@ -55,9 +54,9 @@ struct TodayBoard: View {
             SideBySide(spacing: 8) {
                 ForEach(store.settings.sips, id: \.self) { oz in
                     Button { Feedback.play(.drop); withAnimation { store.update(key) { $0.water.append(.init(oz: oz)) } } } label: {
-                        Text("+" + unit.sip(oz, bottle: bottle)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 26)
+                        Text("+" + unit.sip(oz, bottle: bottle)).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glass).accessibilityLabel("Add \(oz) ounces")
+                    .buttonStyle(QuietButton(tint: Palette.water, fill: Palette.water.opacity(0.1))).accessibilityLabel("Add \(oz) ounces")
                 }
             }
         }
@@ -67,13 +66,23 @@ struct TodayBoard: View {
     private func workout(_ t: TaskKind, _ log: DayLog) -> some View {
         let s = log[keyPath: Store.path(t)], plan = s.plan ?? store.makePlan(t, key: key, variant: s.variant)
         return Button { router.open(t, key: key) } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                heading(t == .main ? "Main" : "Outdoor", t == .main ? "dumbbell.fill" : outdoorIcon, tint: t.color, done: log.isDone(t))
-                Text(s.minutes.map { "\($0) min" } ?? (s.runningSince != nil ? "In progress" : plan.title)).font(.subheadline).foregroundStyle(Palette.soft).lineLimit(big ? 2 : 1).minimumScaleFactor(0.8)
+            let done = log.isDone(t)
+            HStack(spacing: 10) {
+                symbol(t == .main ? "dumbbell.fill" : outdoorIcon, t.color, size: 34).progressRing(done ? 1 : 0, done: done, tint: t.color)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(t == .main ? "Main" : "Outdoor").font(.subheadline.weight(.semibold))
+                    Text(s.minutes.map { "\($0) min" } ?? (s.runningSince != nil ? "In progress" : plan.title)).font(.subheadline).foregroundStyle(Palette.soft).lineLimit(big ? 2 : 1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
             }
-            .tile()
+            .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+            .accessibilityElement(children: .combine).accessibilityValue(done ? "Done" : "")
         }
         .buttonStyle(.plain).accessibilityHint("Opens Move")
+    }
+
+    private func symbol(_ name: String, _ tint: Color, size: Double) -> some View {
+        Image(systemName: name).font(.system(size: size * 0.47, weight: .medium)).foregroundStyle(tint).frame(width: size, height: size).background(tint.opacity(0.14), in: .circle)
     }
 
     private var outdoorIcon: String {
@@ -86,14 +95,14 @@ struct TodayBoard: View {
             SideBySide(spacing: 10) {
                 Button { Feedback.play(.tap); meals = true } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        heading("Food", "fork.knife", tint: TaskKind.diet.color, done: log.isDone(.diet))
+                        heading("Food", done: log.isDone(.diet))
                         Text(plan.track.contains(.calories) && !log.meals.isEmpty ? store.progress(.calories, log) : log.meals.isEmpty ? "Nothing logged yet" : "\(log.meals.count) logged").font(.subheadline).foregroundStyle(Palette.soft).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityHint("Shows what you logged")
                 HStack(spacing: 8) {
-                    Button("Add food", systemImage: "plus") { Feedback.play(.tap); router.sheet = .meal(key) }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                    Button("Add food", systemImage: "plus") { Feedback.play(.tap); router.sheet = .meal(key) }.labelStyle(.iconOnly).buttonStyle(QuietButton(round: true))
                     let on = log.dietKept == true
                     Button { Feedback.play(.tap); withAnimation(.snappy) { store.update(key) { $0.dietKept = on ? nil : true } } } label: {
                         HStack(spacing: 4) {
@@ -141,13 +150,15 @@ struct TodayBoard: View {
         Button { Feedback.play(.tap); action() } label: {
             Group {
                 if let photo { StoredPhoto(name: photo, maxPixels: 200).frame(width: 42, height: 42).clipShape(.circle) }
-                else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(tint).frame(width: 42, height: 42).background(tint.opacity(0.14), in: .circle) }
+                else { symbol(icon, tint, size: 42) }
             }
             .progressRing(done ? 1 : min(share, 1), done: done, tint: tint)
-            .frame(maxWidth: .infinity).tile()
+            .frame(maxWidth: .infinity, minHeight: 46).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel("\(title), \(value)").accessibilityAddTraits(.isButton)
     }
+
+    private func add() { Feedback.play(.tap); router.sheet = .newHabit }
 
     private func habits(_ log: DayLog) -> some View {
         let due = log.dueHabits
@@ -155,42 +166,39 @@ struct TodayBoard: View {
             HStack(spacing: 2) {
                 heading("Habits", done: !due.isEmpty && due.allSatisfy { log.isDone($0) })
                 Spacer()
-                Button { Feedback.play(.tap); router.sheet = .newHabit } label: {
-                    Group {
-                        if big { Image(systemName: "plus").accessibilityLabel("New habit") } else { Label("New habit", systemImage: "plus") }
-                    }
-                    .foregroundStyle(Palette.moss).font(.subheadline.weight(.semibold)).labelIconToTitleSpacing(5).lineLimit(1).frame(minHeight: 44).padding(.horizontal, 8).contentShape(.rect)
-                }
-                if !log.goals.habits.isEmpty {
-                    Button("Edit habits", systemImage: "pencil") { Feedback.play(.tap); router.sheet = .habits }.foregroundStyle(Palette.moss).labelStyle(.iconOnly).fontWeight(.semibold).frame(width: 40, height: 44).contentShape(.rect)
+                if log.goals.habits.isEmpty {
+                    Button("New habit") { add() }.foregroundStyle(Palette.moss).font(.subheadline.weight(.semibold)).frame(minHeight: 44).padding(.horizontal, 8).contentShape(.rect)
+                } else {
+                    Menu {
+                        Button("New habit", systemImage: "plus") { add() }
+                        Button("Edit habits", systemImage: "pencil") { Feedback.play(.tap); router.sheet = .habits }
+                    } label: { Image(systemName: "ellipsis").fontWeight(.semibold).foregroundStyle(Palette.soft).frame(width: 44, height: 44).contentShape(.rect) }
+                    .accessibilityLabel("Habit options")
                 }
             }
-            .buttonStyle(.plain).padding(.vertical, -8).padding(.trailing, -8)
+            .buttonStyle(.plain).padding(.vertical, -10).padding(.trailing, -10)
             if due.isEmpty, !log.goals.habits.isEmpty { Text("Nothing due today").font(.subheadline).foregroundStyle(Palette.soft) }
             if !due.isEmpty {
-                LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 8), count: big ? 1 : 2), spacing: 8) { ForEach(due) { HabitChip(habit: $0, key: key) } }
+                LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 12), count: big ? 1 : 2), spacing: 4) { ForEach(due) { HabitChip(habit: $0, key: key) } }
             }
         }
         .tile()
     }
 
     private func mood(_ log: DayLog) -> some View {
-        SideBySide(spacing: 6) {
-            heading("Mood", done: log.mood != nil)
-            if !big { Spacer(minLength: 0) }
+        HStack(spacing: 4) {
+            heading("Mood", done: false)
+            Spacer(minLength: 0)
             ForEach(Mood.allCases) { m in
                 let on = log.mood == m
                 Button { Feedback.play(.tap); withAnimation(.snappy) { store.update(key) { $0.mood = on ? nil : m } } } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: m.symbol).symbolRenderingMode(.hierarchical)
-                        Text(store.settings.name(m)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .foregroundStyle(on ? Palette.card : m.color).padding(.horizontal, 10).frame(minHeight: 36).frame(maxWidth: big ? .infinity : nil)
-                    .background(on ? m.color : Palette.well, in: .capsule).contentShape(.capsule)
+                    Image(systemName: m.symbol).font(.system(size: 20)).symbolRenderingMode(.hierarchical).foregroundStyle(on ? Palette.card : m.color)
+                        .frame(width: 38, height: 38).background(on ? m.color : .clear, in: .circle).frame(width: 46, height: 44).contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(.plain).accessibilityLabel(store.settings.name(m)).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .padding(.trailing, -6)
         .tile()
     }
 }
