@@ -22,36 +22,17 @@ final class Router {
     static let shared = Router()
     enum Tab: String { case today, eat, move, journey, settings }
     enum Sheet: Identifiable, Hashable {
-        case photo(Store.PhotoSlot, String), meal(String), reading(String), weight(String), snapshot(String), habits
+        case photo(Store.PhotoSlot, String), meal(String), reading(String), weight(String), snapshot(String), habits, newHabit
         var id: Self { self }
     }
     var tab = Tab.today
     var sheet: Sheet?
     var workout = TaskKind.main
     var journey = JourneyView.Page.days
+    /// Going through setup again. Not saved, so closing the app part way goes back to the tabs.
+    var setup = false
     /// Bumped to bring the habits card on Today into view.
     var toHabits = 0
-
-    /// The creature crossing from Today to a tab, and where each one stands in its own tab.
-    var flight: Flight?
-    @ObservationIgnored var landing: [TaskKind: CGRect] = [:]
-
-    /// Opens a creature's tab, with the creature hopping across while the two screens fade into each other.
-    func visit(_ task: TaskKind, key: String, from: CGRect, awake: Bool) {
-        guard [.main, .outdoor, .diet].contains(task) else { return open(task, key: key) }
-        let still = UIAccessibility.isReduceMotionEnabled
-        Fader.fade(0.4) { if !still { flight = .init(kind: task, awake: awake, at: from) }; open(task, key: key) }
-        guard !still else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(40)) // the tab lays itself out first
-            for _ in 0..<12 where landing[task] == nil { try? await Task.sleep(for: .milliseconds(25)) }
-            if let to = landing[task] {
-                withAnimation(.spring(duration: 0.5, bounce: 0.22)) { flight?.at = to }
-                try? await Task.sleep(for: .milliseconds(560))
-            }
-            flight = nil
-        }
-    }
 
     func openHabits() { Store.shared.refreshDay(); sheet = nil; tab = .today; toHabits += 1 }
     func openBooks() { sheet = nil; journey = .books; tab = .journey }
@@ -110,7 +91,7 @@ struct RootView: View {
         @Bindable var router = router
         @Bindable var store = store
         ZStack { // the tabs only exist once setup is done, so VoiceOver can't wander behind it
-            if store.settings.onboarded {
+            if store.settings.onboarded && !router.setup {
                 TabView(selection: $router.tab) {
                     Tab("Today", systemImage: "leaf.fill", value: .today) { TodayView() }
                     Tab("Eat", systemImage: "fork.knife", value: .eat) { EatView() }
@@ -123,7 +104,6 @@ struct RootView: View {
             } else {
                 OnboardingView().transition(.opacity)
             }
-            FlightPath()
         }
         .sheet(item: $router.sheet) { SheetView(sheet: $0).scrollDismissesKeyboard(.immediately) }
         .scrollDismissesKeyboard(.immediately) // number pads have no return key
@@ -157,6 +137,7 @@ struct SheetView: View {
             case .reading(let key): ReadingSheet(key: key)
             case .weight(let key): WeightSheet(key: key)
             case .snapshot(let key): SnapshotSheet(key: key)
+            case .newHabit: HabitEditor(habit: .new(on: store.today))
             case .habits: NavigationStack { HabitsForm().navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } } }
             }
         }

@@ -15,8 +15,6 @@ extension Daypart {
 /// The hillside at the top of Today. Creatures sleep in the moss until their task is done.
 struct HabiscusScene: View {
     var log: DayLog
-    /// The creature tapped, and where it is on the screen.
-    var onTap: (TaskKind, CGRect) -> Void
     @Environment(\.daypart) private var daypart
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -28,11 +26,10 @@ struct HabiscusScene: View {
                 if daypart == .night { Fireflies(still: still) }
                 ForEach(TaskKind.allCases.filter(log.goals.tasks.contains)) { t in
                     let n = TaskKind.allCases.firstIndex(of: t)!, size = w * 0.215
-                    CritterSpot(kind: t, awake: log.isDone(t), size: size, place: n) { onTap(t, $0) }
-                        .position(x: w * (0.13 + Double(n) * 0.148), y: h * (n % 2 == 0 ? 0.84 : 0.91) - size * (Critter.feet - 0.5))
+                    CritterSpot(kind: t, awake: log.isDone(t), size: size, place: n)
+                        .position(x: w * (0.13 + Double(n) * 0.148), y: h * (n % 2 == 0 ? 0.80 : 0.875) - size * (Critter.feet - 0.5))
                 }
-                LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 30).position(x: w / 2, y: h - 15).allowsHitTesting(false)
+                PageEdge().position(x: w / 2, y: h - PageEdge.height / 2)
             }
             .clipped()
         }
@@ -44,23 +41,18 @@ private struct CritterSpot: View {
     var awake: Bool
     var size: Double
     var place: Int
-    var onTap: (CGRect) -> Void
     @Environment(Store.self) private var store
-    @Environment(Router.self) private var router
     @State private var hops = 0
-    @State private var frame = CGRect.zero
 
     var body: some View {
-        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place) { onTap(frame) }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-        .opacity(router.flight?.kind == kind ? 0 : 1)
+        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place)
         .animation(.spring(duration: 0.55, bounce: 0.45), value: awake)
         // A full day sets them all hopping, one after another.
         .onChange(of: store.blooms) { Task { try? await Task.sleep(for: .milliseconds(450 + place * 110)); hops += 1 } }
         .accessibilityElement()
         .accessibilityLabel("\(kind.label), \(awake ? "done" : "not done yet")")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { Feedback.voice(kind, awake ? .hello : .sleepy); onTap(frame) }
+        .accessibilityAction { Feedback.voice(kind, awake ? .hello : .sleepy); hops += 1 }
     }
 }
 

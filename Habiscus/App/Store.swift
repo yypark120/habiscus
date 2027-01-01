@@ -48,13 +48,14 @@ final class Store {
 
     // MARK: Loading and saving
 
+    /// The defaults, with your own starting values over them if you made a Habiscus/personal.json. It's kept out of Git.
+    private func startingSettings() -> AppSettings {
+        guard !isDemo, let url = Bundle.main.url(forResource: "personal", withExtension: "json"), let data = try? Data(contentsOf: url) else { return AppSettings() }
+        do { return try Tolerant.decode(data, over: AppSettings()) } catch { saveError = "personal.json couldn't be read: \(error.localizedDescription)"; return AppSettings() }
+    }
+
     private func load() {
-        // Your own starting values, if you made a Habiscus/personal.json. It's kept out of Git.
-        var mine = !isDemo
-        if mine, FileManager.default.fileExists(atPath: root.appending(path: "settings.json").path) { mine = false }
-        if mine, let url = Bundle.main.url(forResource: "personal", withExtension: "json"), let data = try? Data(contentsOf: url) {
-            do { settings = try Tolerant.decode(data, over: settings) } catch { saveError = "personal.json couldn't be read: \(error.localizedDescription)" }
-        }
+        if !FileManager.default.fileExists(atPath: root.appending(path: "settings.json").path) { settings = startingSettings() }
         let file = root.appending(path: "settings.json")
         let old = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }.map { $0["revision"] == nil } ?? false
         settings = read(file, over: settings) ?? settings
@@ -124,6 +125,24 @@ final class Store {
         applyFeedback()
         if settings.goals != before.goals, days[today] != nil { update(today) { $0.goals = settings.goals } }
         Notifier.reschedule(self)
+    }
+
+    /// Puts every setting back to how it started. Your days, photos, books and day 1 stay.
+    func resetSettings() {
+        updateSettings { let old = $0; $0 = startingSettings(); $0.onboarded = old.onboarded; $0.starts = old.starts; $0.inBackups = old.inBackups }
+    }
+
+    /// Deletes everything you logged, then resets the settings. Day 1 becomes today.
+    func eraseEverything() {
+        let fm = FileManager.default
+        do {
+            for dir in [photosDir, daysDir] { for f in try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) { try fm.removeItem(at: f) } }
+            let list = root.appending(path: "books.json")
+            if fm.fileExists(atPath: list.path) { try fm.removeItem(at: list) }
+        } catch { saveError = "Couldn't erase everything: \(error.localizedDescription)"; return }
+        days = [:]; books = []
+        resetSettings()
+        updateSettings { $0.starts = [today] }
     }
 
     /// For SwiftUI controls that edit a setting directly.

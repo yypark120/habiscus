@@ -20,16 +20,17 @@ struct TodayBoard: View {
             case .food: food(log)
             case .habits: habits(log).id("habits")
             case .mood: mood(log)
-            case .photos, .reading, .weight: SideBySide(spacing: 8) { ForEach(small) { tiles($0, log) } }
+            case .photos, .reading, .weight: HStack(spacing: 8) { ForEach(small) { tiles($0, log) } }
             }
         }
         .foregroundStyle(Palette.ink)
         .sheet(isPresented: $meals) { MealsPage(key: key) }
     }
 
-    private func heading(_ title: String, done: Bool) -> some View {
+    private func heading(_ title: String, _ icon: String? = nil, tint: Color = Palette.soft, done: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(title).crayon(.headline)
+            if let icon { Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint).accessibilityHidden(true) }
+            Text(title).crayon(.headline).lineLimit(1).fixedSize()
             if done { Image(systemName: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Palette.moss).accessibilityLabel("Done") }
         }
         .accessibilityElement(children: .combine)
@@ -37,16 +38,18 @@ struct TodayBoard: View {
 
     private func water(_ log: DayLog) -> some View {
         let unit = store.settings.waterUnit, bottle = store.settings.bottleOz
+        let amount = Text("\(unit.number(log.waterTotal, bottle: bottle)) of \(unit.text(log.goals.waterOz, bottle: bottle))").font(.subheadline.weight(.semibold)).contentTransition(.numericText(value: Double(log.waterTotal)))
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                heading("Water", done: log.isDone(.water))
-                Text("\(unit.number(log.waterTotal, bottle: bottle)) of \(unit.text(log.goals.waterOz, bottle: bottle))").font(.subheadline.weight(.semibold)).contentTransition(.numericText(value: Double(log.waterTotal)))
+                heading("Water", "drop.fill", tint: Palette.water, done: log.isDone(.water))
+                if !big { amount }
                 Spacer(minLength: 0)
                 if !log.water.isEmpty {
                     Button("Undo", systemImage: "arrow.uturn.backward") { Feedback.play(.tap); withAnimation { store.update(key) { _ = $0.water.popLast() } } }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Palette.soft).frame(width: 44, height: 32).contentShape(.rect).padding(.vertical, -4)
                 }
             }
+            if big { amount }
             Meter(value: Double(log.waterTotal) / Double(max(log.goals.waterOz, 1)), tint: Palette.water)
             SideBySide(spacing: 8) {
                 ForEach(store.settings.sips, id: \.self) { oz in
@@ -64,12 +67,16 @@ struct TodayBoard: View {
         let s = log[keyPath: Store.path(t)], plan = s.plan ?? store.makePlan(t, key: key, variant: s.variant)
         return Button { router.open(t, key: key) } label: {
             VStack(alignment: .leading, spacing: 1) {
-                heading(t == .main ? "Main" : "Outdoor", done: log.isDone(t))
+                heading(t == .main ? "Main" : "Outdoor", t == .main ? "dumbbell.fill" : outdoorIcon, tint: t.color, done: log.isDone(t))
                 Text(s.minutes.map { "\($0) min" } ?? (s.runningSince != nil ? "In progress" : plan.title)).font(.subheadline).foregroundStyle(Palette.soft).lineLimit(big ? 2 : 1).minimumScaleFactor(0.8)
             }
             .tile()
         }
         .buttonStyle(.plain).accessibilityHint("Opens Move")
+    }
+
+    private var outdoorIcon: String {
+        switch store.settings.outdoorKind { case .walk: "figure.walk"; case .ride: "figure.outdoor.cycle"; default: "figure.run" }
     }
 
     private func food(_ log: DayLog) -> some View {
@@ -78,7 +85,7 @@ struct TodayBoard: View {
             SideBySide(spacing: 10) {
                 Button { Feedback.play(.tap); meals = true } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        heading("Food", done: log.isDone(.diet))
+                        heading("Food", "fork.knife", tint: TaskKind.diet.color, done: log.isDone(.diet))
                         Text(plan.track.contains(.calories) && !log.meals.isEmpty ? store.progress(.calories, log) : log.meals.isEmpty ? "Nothing logged yet" : "\(log.meals.count) logged").font(.subheadline).foregroundStyle(Palette.soft).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
@@ -109,41 +116,45 @@ struct TodayBoard: View {
             tile("Photo", "camera.fill", log.progressPhoto == nil ? "Take it" : "Taken", done: log.progressPhoto != nil, photo: log.progressPhoto, tint: TaskKind.photo.color) { router.sheet = .photo(.progress, key) }
             if store.settings.outfitPhotos { tile("Outfit", "tshirt.fill", log.outfitPhoto == nil ? "Take it" : "Taken", done: log.outfitPhoto != nil, photo: log.outfitPhoto, tint: TaskKind.photo.color) { router.sheet = .photo(.outfit, key) } }
         case .reading:
-            tile("Reading", "book.fill", "\(log.readTotal) of \(log.goals.readGoal) \(log.goals.readMinutes == nil ? "pages" : "min")", done: log.isDone(.reading), tint: TaskKind.reading.color) { router.sheet = .reading(key) }
+            tile("Reading", "book.fill", "\(log.readTotal) of \(log.goals.readGoal) \(log.goals.readMinutes == nil ? "pages" : "min")", done: log.isDone(.reading), share: Double(log.readTotal) / Double(max(log.goals.readGoal, 1)), tint: TaskKind.reading.color) { router.sheet = .reading(key) }
         default:
             tile("Weight", "scalemass.fill", log.weight.map(store.settings.bodyUnit.text) ?? "Weigh in", done: log.weight != nil, tint: Palette.sun) { router.sheet = .weight(key) }
         }
     }
 
-    private func tile(_ title: String, _ icon: String, _ value: String, done: Bool, photo: String? = nil, tint: Color, action: @escaping () -> Void) -> some View {
+    /// Just the picture. VoiceOver still reads the name and the amount.
+    private func tile(_ title: String, _ icon: String, _ value: String, done: Bool, photo: String? = nil, share: Double = 0, tint: Color, action: @escaping () -> Void) -> some View {
         Button { Feedback.play(.tap); action() } label: {
-            HStack(spacing: 8) {
-                if let photo { StoredPhoto(name: photo, maxPixels: 200).frame(width: 34, height: 40).clipShape(.rect(cornerRadius: 9)) }
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        if photo == nil { Image(systemName: done ? "checkmark.circle.fill" : icon).font(.subheadline).foregroundStyle(done ? Palette.moss : tint) }
-                        Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    Text(value).font(.footnote).foregroundStyle(Palette.soft).lineLimit(1).minimumScaleFactor(0.7)
-                }
+            Group {
+                if let photo { StoredPhoto(name: photo, maxPixels: 200).frame(width: 42, height: 42).clipShape(.circle) }
+                else { Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(tint).frame(width: 42, height: 42).background(tint.opacity(0.14), in: .circle) }
             }
-            .tile()
+            .progressRing(done ? 1 : min(share, 1), done: done, tint: tint)
+            .frame(maxWidth: .infinity).tile()
         }
         .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel("\(title), \(value)").accessibilityAddTraits(.isButton)
     }
 
     private func habits(_ log: DayLog) -> some View {
         let due = log.dueHabits
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 2) {
                 heading("Habits", done: !due.isEmpty && due.allSatisfy { log.isDone($0) })
-                if due.isEmpty, !log.goals.habits.isEmpty { Text("Nothing due today").font(.subheadline).foregroundStyle(Palette.soft) }
                 Spacer()
-                Button(log.goals.habits.isEmpty ? "Add a habit" : "Edit habits", systemImage: log.goals.habits.isEmpty ? "plus" : "slider.horizontal.3") { Feedback.play(.tap); router.sheet = .habits }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Palette.moss).frame(width: 44, height: 32).contentShape(.rect).padding(.vertical, -4)
+                Button { Feedback.play(.tap); router.sheet = .newHabit } label: {
+                    Group {
+                        if big { Image(systemName: "plus").accessibilityLabel("New habit") } else { Label("New habit", systemImage: "plus") }
+                    }
+                    .foregroundStyle(Palette.moss).font(.subheadline.weight(.semibold)).labelIconToTitleSpacing(5).lineLimit(1).frame(minHeight: 44).padding(.horizontal, 8).contentShape(.rect)
+                }
+                if !log.goals.habits.isEmpty {
+                    Button("Edit habits", systemImage: "pencil") { Feedback.play(.tap); router.sheet = .habits }.foregroundStyle(Palette.moss).labelStyle(.iconOnly).fontWeight(.semibold).frame(width: 40, height: 44).contentShape(.rect)
+                }
             }
+            .buttonStyle(.plain).padding(.vertical, -8).padding(.trailing, -8)
+            if due.isEmpty, !log.goals.habits.isEmpty { Text("Nothing due today").font(.subheadline).foregroundStyle(Palette.soft) }
             if !due.isEmpty {
-                LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 4, alignment: .top), count: big ? 2 : 4), spacing: 8) { ForEach(due) { HabitChip(habit: $0, key: key) } }
+                LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 8), count: big ? 1 : 2), spacing: 8) { ForEach(due) { HabitChip(habit: $0, key: key) } }
             }
         }
         .tile()

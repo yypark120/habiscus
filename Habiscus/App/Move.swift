@@ -16,7 +16,7 @@ struct MoveView: View {
                 }
                 .padding(.horizontal, 14).padding(.bottom, 10)
             }
-            .ignoresSafeArea(edges: .top).background(Palette.page)
+            .ignoresSafeArea(edges: .top).sharpHill(168).background(Palette.page)
             .navigationTitle("Move").toolbarVisibility(.hidden, for: .navigationBar)
         }
     }
@@ -38,6 +38,8 @@ struct WorkoutView: View {
     @State private var minutes = 45
     @ScaledMetric(relativeTo: .title) private var clock = 32.0
     @Environment(\.dynamicTypeSize) private var type
+
+    @State private var canceling = false
 
     private var path: WritableKeyPath<DayLog, Session> { Store.path(task) }
 
@@ -104,12 +106,28 @@ struct WorkoutView: View {
                     .buttonStyle(MainButton())
                     Button { Feedback.play(.tap); minutes = s.elapsed(at: Date()) >= 60 ? Int(s.elapsed(at: Date()) / 60) : goal; finishing = true } label: { Text("Finish").frame(minHeight: 30) }.buttonStyle(.glass)
                 }
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    Meter(value: s.elapsed(at: ctx.date) / Double(goal * 60), tint: task.color, walker: s.runningSince != nil || s.bankedSeconds > 0 ? task : nil, walking: s.runningSince != nil)
+                let going = s.runningSince != nil || s.bankedSeconds > 0
+                HStack(spacing: 12) {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Meter(value: s.elapsed(at: ctx.date) / Double(goal * 60), tint: task.color, walker: going ? task : nil, walking: s.runningSince != nil)
+                    }
+                    if going {
+                        Button("Cancel") { if s.elapsed(at: Date()) < 60 { cancel() } else { Feedback.play(.tap); canceling = true } }
+                            .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.clay).frame(minWidth: 44, minHeight: 44).contentShape(.rect).padding(.vertical, -8)
+                            .confirmationDialog("Cancel this workout?", isPresented: $canceling, titleVisibility: .visible) {
+                                Button("Cancel workout", role: .destructive, action: cancel)
+                                Button("Keep going", role: .cancel) {}
+                            } message: { Text("The time goes back to zero. Anything you ticked off stays.") }
+                    }
                 }
             }
         }
         .tile().fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func cancel() {
+        Feedback.play(.rustle)
+        withAnimation(.snappy) { store.update(key) { $0[keyPath: path].runningSince = nil; $0[keyPath: path].bankedSeconds = 0 } }
     }
 
     private func toggle() {

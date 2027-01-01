@@ -2,7 +2,6 @@ import SwiftUI
 
 /// What to eat at each meal, from today's Michigan Dining menus.
 struct EatView: View {
-    @Environment(Router.self) private var router
     @Environment(Store.self) private var store
     @State private var dining = DiningLoader.shared
     @State private var date = ""
@@ -34,10 +33,10 @@ struct EatView: View {
             ScrollView {
                 HillHeader(title: "Eat", cast: [.init(kind: .diet, awake: store.log(store.today).isDone(.diet))]) {
                     HStack(spacing: 8) {
-                        Button("Previous day", systemImage: "chevron.left") { step(-1) }.disabled(date <= store.today)
-                        Button("Next day", systemImage: "chevron.right") { step(1) }
+                        Button("Previous day", systemImage: "chevron.left") { step(-1) }.accessibilityLabel("Previous day").disabled(date <= store.today)
+                        Button("Next day", systemImage: "chevron.right") { step(1) }.accessibilityLabel("Next day")
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                    .labelStyle(StepArrow()).buttonStyle(.glass).buttonBorderShape(.circle)
                 }
                 VStack(spacing: 8) {
                     today
@@ -58,7 +57,7 @@ struct EatView: View {
             #if DEBUG
             .defaultScrollAnchor(Demo.value("-anchor") == "mid" ? .center : Demo.value("-anchor") == "end" ? .bottom : .top)
             #endif
-            .ignoresSafeArea(edges: .top).background(Palette.page)
+            .ignoresSafeArea(edges: .top).sharpHill(168).background(Palette.page)
             .navigationTitle("Eat").toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $comparing) {
                 subpage("Other halls") { halls }.task { if ranking.isEmpty { await compare() } }
@@ -75,7 +74,6 @@ struct EatView: View {
         .onChange(of: store.today) { _, d in date = d }
         .task(id: "\(date)|\(hall.rawValue)|\(store.settings.food.menus)") {
             guard !date.isEmpty, store.settings.food.menus else { return }
-            while router.flight != nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
             ranking = []
             await dining.load([hall], date: date)
             if !Task.isCancelled { replan(chooseMeal: true) }
@@ -323,4 +321,9 @@ struct FoodRow: View {
         Button(label, systemImage: icon) { Feedback.play(.rustle); set(n) }
             .labelStyle(.iconOnly).font(.subheadline.bold()).frame(width: 36, height: 36).background(Palette.well, in: .circle).buttonStyle(.plain)
     }
+}
+
+/// A chevron big enough to hit without looking.
+private struct StepArrow: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.icon.font(.system(size: 20, weight: .bold)).frame(width: 26, height: 32) }
 }

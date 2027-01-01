@@ -56,8 +56,27 @@ def save(name, b, wet=0.1, bits=24):
     b = room(b, wet, .05 if name == "tap" else .28)
     write(name, b, 0.6 / max(abs(x) for x in b), bits)
 
+def tap(kind):
+    """The sound of an ordinary button, heard all day: short, soft at the edges and with no ring to it."""
+    b = buf(0.14)
+    if kind == "bubble": pop(b, 0, 430, 690, 0.5, 0.016)
+    if kind == "moss": pop(b, 0, 520, 400, 0.5, 0.020)
+    if kind == "pebble": pop(b, 0, 880, 760, 0.35, 0.007); pop(b, 0.021, 640, 590, 0.5, 0.010)
+    if kind == "twig": knock(b, 0, 700, 0.5, 95)
+    if kind == "leaf": brush(b, 0, 0.055, 0.5)
+    return b
+def pop(b, t, f0, f1, amp, fade):
+    """A small round note that slides from one pitch to another and is gone."""
+    s, ph = int(t * R), 0.0
+    for i in range(s, len(b)):
+        x = (i - s) / R; ph += 2 * math.pi * (f0 + (f1 - f0) * smooth(x / .045)) / R
+        b[i] += amp * smooth(x / .005) * math.exp(-x / fade) * (math.sin(ph) + .06 * math.sin(2 * ph))
+def brush(b, t, d, amp):
+    s, air = int(t * R), Band()
+    for i in range(int(d * R)): b[s + i] += amp * math.sin(math.pi * (i / (d * R)) ** .6) ** 2 * air(random.uniform(-1, 1), 1500, 1.1)
+
 def app_sounds():
-    b = buf(0.25); mallet(b, 0, 784, 0.5, 22); save("tap", b)
+    save("tap", tap("bubble"))
     b = buf(0.5); drop(b, 0, 420, 980); drop(b, 0.11, 520, 1250, 0.35, 0.09); save("drop", b)
     b = buf(0.9); rustle(b, 0, 0.28); mallet(b, 0.08, 587.3, 0.4, 7); mallet(b, 0.19, 880, 0.45, 6); save("wake", b)
     b = buf(0.5); rustle(b, 0, 0.45, 0.3); save("rustle", b)

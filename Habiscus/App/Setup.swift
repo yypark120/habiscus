@@ -4,6 +4,7 @@ import SwiftUI
 /// The creatures share one hill, and hop to new places as the pages change.
 struct OnboardingView: View {
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var step = OnboardingView.first
@@ -20,18 +21,6 @@ struct OnboardingView: View {
             case .move: "Move"
             case .journey: "Journey"
             case .settings: "Settings"
-            }
-        }
-        var use: String {
-            switch self {
-            case .hello: "Finish a task to wake its creature."
-            case .today: "Your checklist for the day."
-            case .day: "Choose what to track."
-            case .eat: "A daily estimate to eat by."
-            case .food: "What to eat more or less of."
-            case .move: "Two workouts a day."
-            case .journey: "Photos, weight and books."
-            case .settings: "Change any of this later."
             }
         }
     }
@@ -51,10 +40,7 @@ struct OnboardingView: View {
                     Form {
                         if step == .hello {
                             Section {
-                                VStack(spacing: 2) {
-                                    Text(step.title).crayon(.largeTitle).accessibilityAddTraits(.isHeader)
-                                    Text(step.use)
-                                }
+                                Text(step.title).crayon(.largeTitle).accessibilityAddTraits(.isHeader)
                                 .foregroundStyle(Palette.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                             }
                             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -102,7 +88,7 @@ struct OnboardingView: View {
             Button {
                 guard step == .settings else { return go(step.rawValue + 1) }
                 Feedback.play(.bloom)
-                withAnimation(.smooth(duration: 0.7)) { store.updateSettings { $0.onboarded = true } }
+                withAnimation(.smooth(duration: 0.7)) { store.updateSettings { $0.onboarded = true }; router.tab = .today; router.setup = false }
                 Task { await Notifier.ask() }
             } label: { Text(step == .settings ? "Start" : "Next").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6) }
             .buttonStyle(MainButton())
@@ -208,18 +194,13 @@ private struct SetupHill: View {
         return here ?? .init(x: n.truncatingRemainder(dividingBy: 3) < 1.5 && step == .hello ? -0.25 : 1.25, y: 0.88, size: 0.25)
     }
     private var big: Bool { step == .hello }
-    private var height: Double { big ? (type.isAccessibilitySize ? 340 : 410) : 214 }
+    private var height: Double { big ? (type.isAccessibilitySize ? 340 : 410) : 238 }
 
     var body: some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
-                Hill().offset(y: big ? 0 : -45).frame(width: w, height: h, alignment: .top).clipped()
-                if !big { // keeps the words clear of the grass
-                    LinearGradient(colors: [Palette.page.opacity(0.75), Palette.page.opacity(0.6), Palette.page.opacity(0)], startPoint: .leading, endPoint: .trailing)
-                        .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom)).frame(width: w * 0.68, height: 120).position(x: w * 0.34, y: h - 60).transition(.opacity)
-                }
-                LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom).frame(height: 32).position(x: w / 2, y: h - 16)
+                Hill().offset(y: big ? 0 : -18).frame(width: w, height: h, alignment: .top).clipped()
                 ForEach(Array(TaskKind.allCases.enumerated()), id: \.element) { n, t in
                     let s = spot(t), size = w * s.size
                     PlayfulCritter(kind: t, awake: awake > n || !big, size: size, nudge: hops, onHill: true, grass: false)
@@ -227,16 +208,14 @@ private struct SetupHill: View {
                         .animation(still ? .smooth(duration: 0.4) : .spring(duration: 0.6, bounce: 0.28).delay(Double(n) * 0.04), value: step)
                         .zIndex(s.y)
                 }
+                PageEdge().position(x: w / 2, y: h - PageEdge.height / 2).zIndex(2)
             }
         }
         .overlay(alignment: .topLeading) {
             if !big {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(step.title).crayon(.largeTitle).lineLimit(1).minimumScaleFactor(0.5).layoutPriority(1).accessibilityAddTraits(.isHeader)
-                    Text(step.use).font(.subheadline.weight(.medium)).lineLimit(3).minimumScaleFactor(0.7)
-                }
+                Text(step.title).crayon(.largeTitle).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
                 .foregroundStyle(Palette.sky).dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .frame(maxWidth: 200, alignment: .leading).padding(.leading, 24).padding(.top, 104)
+                .frame(maxWidth: 200, alignment: .leading).padding(.leading, 24).padding(.top, 110)
                 .id(step).transition(.opacity.animation(.easeInOut(duration: 0.3)))
             }
         }

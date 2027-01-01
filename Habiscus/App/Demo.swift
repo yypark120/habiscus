@@ -17,7 +17,7 @@ enum Demo {
     static func fill(_ s: Store) {
         let n = 23
         s.updateSettings { $0.onboarded = value("-welcome") == nil; $0.starts = [Day.adding(-n, to: s.today)]; $0.sounds = false
-            $0.goals.habits = value("-empty") == nil ? [0, 1, 4, 8].map { Habit.ideas[$0] } : []
+            $0.goals.habits = value("-empty") == nil ? (value("-many") != nil ? Array(0..<9) : [0, 1, 4, 8]).map { Habit.ideas[$0] } : []
             if $0.goals.habits.count > 1 { $0.goals.habits[1].icon = "🌙"; $0.goals.habits[1].remind = true }
             $0.interests = value("-empty") == nil ? [.design, .data, .habits] : []
         }

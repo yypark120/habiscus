@@ -35,7 +35,7 @@ func hill() -> Mesh {
         func p(_ a: Float, _ b: Float) -> V { V(a, ground(a, b) - 0.02, b) }; let c = lin(0x24401A)
         tri3(&m, p(x, z), p(x + s, z), p(x + s, z - s), p(x, z - s), c) } }
     for _ in 0..<190_000 { let z = r.f(-32, 15), x = r.f(-17, 17), patch = sin(x * 0.8 + 2) * sin(z * 0.55) ; m.blade(V(x, ground(x, z) - 0.03, z), r.f(0.16, 0.40) * (1 + 0.45 * patch), r.f(0.016, 0.032), &r) }
-    for _ in 0..<2600 { let z = r.f(-30, 15), x = r.f(-16, 16); if sin(x * 0.7) * cos(z * 0.5 + 1) > 0.15 { m.clover(V(x, ground(x, z), z), r.f(0.22, 0.42), r.f(0.06, 0.10), &r) } }
+    for _ in 0..<2600 { let z = r.f(-20, 15), x = r.f(-16, 16); if sin(x * 0.7) * cos(z * 0.5 + 1) > 0.15 { m.clover(V(x, ground(x, z), z), r.f(0.22, 0.42), r.f(0.06, 0.10), &r) } }
     return m
 }
 func tri3(_ m: inout Mesh, _ a: V, _ b: V, _ c: V, _ d: V, _ k: V) { m.tri(a, b, c, k, k, k); m.tri(a, c, d, k, k, k) }

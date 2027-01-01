@@ -2,7 +2,12 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
     @State private var notifications = UNAuthorizationStatus.authorized
+    @State private var resetting = false
+    @State private var erasing = false
+
+    private func setUpAgain() { withAnimation(.smooth(duration: 0.5)) { router.setup = true } }
 
     var body: some View {
         NavigationStack {
@@ -30,6 +35,18 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Health and safety") { HealthPage() }
                     NavigationLink("Privacy and backups") { PrivacyForm() }
+                }
+                Section {
+                    Button("Go through setup again") { Feedback.play(.tap); setUpAgain() }
+                    Button("Reset", role: .destructive) { Feedback.play(.tap); resetting = true }
+                        .confirmationDialog("Reset Habiscus?", isPresented: $resetting, titleVisibility: .visible) {
+                            Button("Reset settings", role: .destructive) { store.resetSettings(); setUpAgain() }
+                            Button("Erase everything", role: .destructive) { erasing = true }
+                        } message: { Text("Resetting settings also clears your habits and workout routines. Your days, photos and books stay unless you erase everything.") }
+                        .alert("Erase everything?", isPresented: $erasing) {
+                            Button("Erase", role: .destructive) { store.eraseEverything(); setUpAgain() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: { Text("This deletes every day, photo and book from this iPhone. It can't be undone.") }
                 }
             }
             .snug()

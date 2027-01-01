@@ -10,10 +10,8 @@ struct TodayView: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(spacing: 0) {
-                    HabiscusScene(log: log) { t, frame in
-                        if t == .water { withAnimation { scroll.scrollTo("water", anchor: .center) } } else { router.visit(t, key: key, from: frame, awake: log.isDone(t)) }
-                    }
-                    .frame(height: 236)
+                    HabiscusScene(log: log)
+                    .frame(height: 244)
                     .overlay(alignment: .topLeading) { header(c, log: log).padding(.top, 62).padding(.horizontal, 20) }
                     VStack(spacing: 8) {
                         if c.phase == .active, let m = c.lastReset, c.start == store.today { RestartCard(missed: m) }
@@ -23,7 +21,7 @@ struct TodayView: View {
                 }
                 .padding(.bottom, 10)
             }
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(edges: .top).sharpHill(244)
             .onChange(of: router.toHabits, initial: true) { _, n in if n > 0 { withAnimation { scroll.scrollTo("habits", anchor: .center) } } }
             #if DEBUG
             .defaultScrollAnchor(Demo.value("-anchor") == "mid" ? .center : .top)
@@ -53,7 +51,7 @@ struct TodayView: View {
             .foregroundStyle(Palette.sky).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                Button(log.snapshot == nil ? "Save today's snapshot" : "View today's snapshot", systemImage: log.snapshot == nil ? "camera.macro" : "checkmark") { Feedback.play(.tap); router.sheet = .snapshot(key) }
+                Button(log.snapshot == nil ? "Save today's snapshot" : "View today's snapshot", systemImage: log.snapshot == nil ? "text.book.closed.fill" : "checkmark") { Feedback.play(.tap); router.sheet = .snapshot(key) }
                 Button("Edit Today", systemImage: "slider.horizontal.3") { Feedback.play(.tap); arranging = true }
             }
             .labelStyle(.iconOnly).imageScale(.medium).font(.body).buttonStyle(.glass).buttonBorderShape(.circle).dynamicTypeSize(...DynamicTypeSize.xxLarge)

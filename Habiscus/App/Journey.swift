@@ -41,7 +41,7 @@ struct JourneyView: View {
                 .padding(.horizontal, 14).padding(.bottom, 10)
             }
             .onChange(of: pages, initial: true) { if !pages.contains(router.journey) { router.journey = .days } }
-            .ignoresSafeArea(edges: .top).background(Palette.page)
+            .ignoresSafeArea(edges: .top).sharpHill(168).background(Palette.page)
             .navigationTitle("Journey").toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { DayDetail(key: $0) }
         }

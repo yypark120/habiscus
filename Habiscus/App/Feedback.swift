@@ -32,13 +32,13 @@ enum Feedback {
         last = Date()
         if sounds {
             ready()
-            players[m]?.volume = (m == .tap ? 0.35 : 0.6) * volume
+            players[m]?.volume = (m == .tap ? 0.3 : 0.6) * volume
             players[m]?.currentTime = 0
             players[m]?.play()
         }
         guard haptics else { return }
         switch m {
-        case .tap: UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6)
+        case .tap: UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.5)
         case .rustle: UISelectionFeedbackGenerator().selectionChanged()
         case .drop: pulses([(.soft, 0.9, 0), (.light, 0.5, 0.11)])
         case .wake: pulses([(.soft, 0.5, 0), (.soft, 0.8, 0.08), (.medium, 1, 0.19)])

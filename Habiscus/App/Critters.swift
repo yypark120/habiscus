@@ -73,7 +73,7 @@ struct Critter: View {
 
     var body: some View {
         ZStack {
-            if grass { layer("-grass").transition(.opacity) }
+            if grass { layer("-grass").opacity(up ? 1 : 0).transition(.opacity) }
             if shaded {
                 GeometryReader { g in
                     Ellipse().fill(.black.opacity(0.5)).frame(width: g.size.width * 0.46, height: g.size.width * 0.1).blur(radius: g.size.width * 0.03).position(x: g.size.width / 2, y: g.size.height * (Self.feet + 0.005))
@@ -86,7 +86,7 @@ struct Critter: View {
                 .rotationEffect(.degrees(still ? 0 : pull.width * 0.14), anchor: .top)
                 .offset(pull)
                 .zIndex(pull.height > 0 ? 2 : 0) // carried toward you, it passes in front of the grass
-            if grass { layer("-front").allowsHitTesting(false).zIndex(1).transition(.opacity) }
+            if grass { layer("-front").opacity(up ? 1 : 0).allowsHitTesting(false).zIndex(1).transition(.opacity) }
         }
         .accessibilityHidden(true)
     }
@@ -137,8 +137,6 @@ struct PlayfulCritter: View {
     var grass = true
     /// Its turn to sprout when the screen first opens. Nil means it is already there.
     var sprout: Int?
-    /// Runs once the reaction has had a moment to show.
-    var then: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var hops = 0
     @State private var up = false
@@ -169,7 +167,6 @@ struct PlayfulCritter: View {
     func poke() {
         hops += 1
         Feedback.voice(kind, awake ? [.hello, .ask, .giggle].randomElement()! : .sleepy)
-        if let then { Task { try? await Task.sleep(for: .milliseconds(still ? 0 : 350)); then() } }
     }
 
     /// Follows the finger closely at first, then resists, so a creature never goes further than 80 points.
@@ -207,26 +204,23 @@ struct HillHeader<Extra: View>: View {
     var title: String
     var cast: [Actor]
     @ViewBuilder var extra: Extra
-    @Environment(Router.self) private var router
 
-    private let height = 158.0, ground = 142.0
+    private let height = 168.0, ground = 142.0
 
     var body: some View {
         Color.clear.frame(height: height)
             .overlay(alignment: .top) { Hill().offset(y: -110) }
-            .overlay(alignment: .bottom) { LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom).frame(height: 30) }
+            .overlay(alignment: .bottom) { PageEdge() }
             .clipped()
             .overlay(alignment: .topTrailing) {
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(cast) { a in
                         PlayfulCritter(kind: a.kind, awake: a.awake, size: a.size, onHill: true, sprout: cast.firstIndex { $0.kind == a.kind })
-                            .opacity(router.flight?.kind == a.kind ? 0 : 1)
-                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { router.landing[a.kind] = $0 }
                             .alignmentGuide(.bottom) { $0.height * Critter.feet }
                             .padding(.horizontal, -a.size * 0.14)
                     }
                 }
-                .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : 112) // clear of the buttons
+                .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : 138) // clear of the buttons
             }
             .overlay(alignment: .topLeading) {
                 HStack {
@@ -243,19 +237,24 @@ extension HillHeader where Extra == EmptyView {
     init(title: String, cast: [Actor]) { self.init(title: title, cast: cast) { EmptyView() } }
 }
 
-/// A creature on its way from Today to its own tab.
-struct Flight: Equatable { var kind: TaskKind, awake: Bool, at: CGRect }
+/// The page's rounded top edge, laid over the foot of a hill.
+struct PageEdge: View {
+    static let height = 22.0
+    var body: some View { UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22).fill(Palette.page).frame(height: Self.height).allowsHitTesting(false).accessibilityHidden(true) }
+}
 
-/// Draws the creature in flight, over everything.
-struct FlightPath: View {
-    @Environment(Router.self) private var router
-    var body: some View {
-        GeometryReader { _ in
-            if let f = router.flight {
-                Critter(kind: f.kind, awake: f.awake, onHill: true, grass: false).frame(width: f.at.width, height: f.at.height).position(x: f.at.midX, y: f.at.midY)
-            }
-        }
-        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+extension View {
+    /// For a page that scrolls under a hill: the grass stays sharp at the top edge, where iOS would blur it.
+    /// Once the hill is out of the way, the page's own colour sits behind the clock instead.
+    func sharpHill(_ height: Double) -> some View { modifier(SharpHill(height: height)) }
+}
+private struct SharpHill: ViewModifier {
+    var height: Double
+    @State private var past = false
+    func body(content: Content) -> some View {
+        content.scrollEdgeEffectHidden(true, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > height - 72 } action: { _, p in past = p }
+            .overlay(alignment: .top) { Palette.page.frame(height: 0).background(Palette.page, ignoresSafeAreaEdges: .top).opacity(past ? 1 : 0).animation(.easeOut(duration: 0.15), value: past).allowsHitTesting(false) }
     }
 }
 

@@ -16,7 +16,7 @@ There is no account, and nothing you log is uploaded. Your log stays on your pho
 
 ## What you can change
 
-The first time you open the app, a short setup explains each tab and asks for its main settings. Apart from the 75 days, almost everything can be changed later in Settings:
+The first time you open the app, a short setup goes through each tab and asks for its main settings. Apart from the 75 days, almost everything can be changed later in Settings:
 
 - **Food:** lose, stay the same or gain, with your own pace. Set how many carbs you want, including keto and net carbs, or type in your own calories and nutrients. You can choose which numbers to show, or hide them all.
 - **Diets:** vegetarian, vegan, pescatarian, halal, kosher, gluten free, dairy free, nut free and others. You can also add your own rules and foods to avoid.

@@ -156,13 +156,11 @@ static float3 onb(float3 n, float3 v) { float s = n.z >= 0 ? 1 : -1, a = -1/(s+n
 static float3 cosd(float3 n, thread uint& s) { float a = rnd(s)*6.2831853, u = rnd(s); return onb(n, float3(cos(a)*sqrt(u), sin(a)*sqrt(u), sqrt(1-u))); }
 static float3 ball(thread uint& s) { float z = rnd(s)*2-1, a = rnd(s)*6.2831853, r = sqrt(1-z*z); return float3(r*cos(a), r*sin(a), z); }
 
-// Out-of-focus meadow behind the hill
+// Plain sky behind the hill
 static float3 distance_view(float2 uv, int n) {
-    float y = uv.y; float3 top = n ? float3(.010,.022,.055) : float3(.62,.80,.80), mid = n ? float3(.030,.065,.085) : float3(.92,.90,.62), low = n ? float3(.010,.035,.028) : float3(.24,.40,.10);
-    if (n == 2) { top = float3(.56,.68,.88); mid = float3(1.0,.64,.44); low = float3(.30,.38,.17); } if (n == 3) { top = float3(.56,.42,.66); mid = float3(1.0,.50,.24); low = float3(.20,.22,.07); }
-    float3 c = mix(top, mid, smoothstep(.0,.30,y)); c = mix(c, low, smoothstep(.24,.44,y + .05*(vn(float3(uv.x*5,2,3))-.5)));
-    for (int i = 0; i < 26; i++) { float3 k = float3(i, 4.2, 1.7); float2 o = float2(h1(k), .20 + .25*h1(k+5)); float r = .018 + .035*h1(k+9); float2 q = (uv - o)*float2(1,1.18); 
-        c += (n == 2 ? float3(.34,.24,.20) : n == 3 ? float3(.42,.24,.06) : n ? float3(.02,.06,.07) : float3(.30,.34,.10)) * smoothstep(r, r*.45, length(q)) * (.06 + .26*h1(k+3)); } return c;
+    float3 top = n ? float3(.010,.022,.055) : float3(.62,.80,.80), low = n ? float3(.030,.065,.085) : float3(.92,.90,.62);
+    if (n == 2) { top = float3(.56,.68,.88); low = float3(1.0,.64,.44); } if (n == 3) { top = float3(.56,.42,.66); low = float3(1.0,.50,.24); }
+    return mix(top, low, smoothstep(.0,.42,uv.y));
 }
 
 kernel void render(constant Params& P [[buffer(0)]], device float4* acc [[buffer(1)]], primitive_acceleration_structure as [[buffer(2)]],
@@ -175,7 +173,7 @@ kernel void render(constant Params& P [[buffer(0)]], device float4* acc [[buffer
     for (int it = 0; it < P.spp; it++) {
         float2 uv = (float2(g) + float2(rnd(s), rnd(s))) / float2(P.w, P.h); ray r;
         if (P.backdrop) { float pitch = -.2234, hf = tan(.20944); float3 o = float3(0,12,33), f = float3(0,sin(pitch),-cos(pitch)), u = float3(0,cos(pitch),sin(pitch));
-            float3 d = normalize(f + float3(1,0,0)*(uv.x*2-1)*hf*P.w/P.h + u*(1-uv.y*2)*hf); float3 fp = o + d*(41/dot(d,f)); float a = rnd(s)*6.28318, q = sqrt(rnd(s))*.42; o += float3(1,0,0)*cos(a)*q + u*sin(a)*q; r = ray(o, normalize(fp-o), .01, 400);
+            float3 d = normalize(f + float3(1,0,0)*(uv.x*2-1)*hf*P.w/P.h + u*(1-uv.y*2)*hf); float3 fp = o + d*(41/dot(d,f)); float a = rnd(s)*6.28318, q = sqrt(rnd(s))*.015; o += float3(1,0,0)*cos(a)*q + u*sin(a)*q; r = ray(o, normalize(fp-o), .01, 400);
         } else { float pitch = -.28; float3 f = float3(0,sin(pitch),-cos(pitch)), u = float3(0,cos(pitch),sin(pitch)), o = float3(0,.98,0) - f*40; float hf = 1.42/40;
             r = ray(o, normalize(f + float3(1,0,0)*(uv.x*2-1)*hf + u*(1-uv.y*2)*hf), .01, 400); }
         float3 L = 0, T = 1; float alpha = 1; bool stop = false;

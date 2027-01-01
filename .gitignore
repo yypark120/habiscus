@@ -6,3 +6,4 @@ xcuserdata/
 *.xcuserstate
 Local.xcconfig
 Habiscus/personal.json
+__pycache__/

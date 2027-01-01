@@ -41,10 +41,11 @@ struct HabitsCard: View {
     }
 }
 
-/// A habit as one round button. Tap it to move it along. Hold it to take that back.
+/// A habit as one button. Tap it to move it along. Hold it to take that back.
 struct HabitChip: View {
     var habit: Habit
     var key: String
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(Store.self) private var store
 
     private func change(_ sound: Feedback.Moment = .tap, _ f: @escaping (inout DayLog) -> Void) {
@@ -89,20 +90,30 @@ struct HabitChip: View {
     }
 
     private func face(_ done: Bool, _ amount: Int) -> some View {
-        VStack(spacing: 3) {
-            HabitIcon(habit: habit, size: 40)
-                .overlay {
-                    if amount > 0 || done {
-                        Circle().trim(from: 0, to: done ? 1 : Double(amount) / Double(max(habit.goal, 1))).stroke(habit.tint.color, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
-                    }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    if done { Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.card, Palette.moss).offset(x: 3, y: 2) }
-                }
-            Text(habit.title).font(.caption.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+        HStack(spacing: 9) {
+            HabitIcon(habit: habit, size: 34).progressRing(done ? 1 : Double(amount) / Double(max(habit.goal, 1)), done: done, tint: habit.tint.color)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(habit.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
+                if habit.kind != .check { Text("\(amount) of \(habit.goal)\(habit.kind == .minutes ? " min" : "")").font(.caption).foregroundStyle(Palette.soft).contentTransition(.numericText(value: Double(amount))) }
+            }
+            .multilineTextAlignment(.leading)
         }
-        .frame(maxWidth: .infinity).contentShape(.rect)
+        .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 7).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+        .background(done ? habit.tint.color.opacity(0.14) : Palette.well.opacity(0.6), in: .rect(cornerRadius: 16)).contentShape(.rect(cornerRadius: 16))
     }
+}
+
+extension View {
+    /// A ring showing how far along something is, with a checkmark once it's done.
+    func progressRing(_ share: Double, done: Bool, tint: Color) -> some View {
+        overlay { if share > 0 { Circle().trim(from: 0, to: share).stroke(tint, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)) } }
+            .overlay(alignment: .bottomTrailing) {
+                if done { Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(Palette.card, Palette.moss).offset(x: 4, y: 3) }
+            }
+    }
+}
+extension Habit {
+    static func new(on day: String) -> Habit { var h = Habit(); h.startsOn = day; return h }
 }
 
 private struct HabitRow: View {
@@ -203,7 +214,7 @@ struct HabitsForm: View {
                     }
                 }
                 .onMove { a, b in store.updateSettings { $0.goals.habits.move(fromOffsets: a, toOffset: b) } }
-                Button("New habit", systemImage: "plus") { var h = Habit(); h.startsOn = store.today; editing = h }
+                Button("New habit", systemImage: "plus") { editing = .new(on: store.today) }
             }
             let ideas = Habit.ideas.filter { i in !mine.contains { $0.title == i.title } }
             if !ideas.isEmpty {
