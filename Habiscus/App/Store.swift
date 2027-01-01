@@ -124,7 +124,8 @@ final class Store {
         if settings.inBackups != before.inBackups { markAll() }
         applyFeedback()
         if settings.rolloverHour != before.rolloverHour { refreshDay() }
-        if settings.goals != before.goals, days[today] != nil { update(today) { $0.goals = settings.goals } }
+        // Later days count too, since a meal can be added ahead.
+        if settings.goals != before.goals { for k in days.keys where k >= today { update(k) { $0.goals = settings.goals } } }
         Notifier.reschedule(self)
     }
 

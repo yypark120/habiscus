@@ -41,6 +41,24 @@ struct FoodItem: Codable, Equatable, Identifiable {
     var id: String { station + "/" + name }
     var facts: Nutrition { .init(calories: calories, protein: protein, carbs: carbs, fat: fat, satFat: satFat, fiber: fiber, sugar: sugar, sodium: sodium) }
     var grams: Double? { serving.firstMatch(of: #/\((\d+)\s*g\)/#).flatMap { Double($0.1) } }
+    /// How much food `n` servings is, in the units the dining hall uses: "3 oz", "1½ cups", "2 slices".
+    func portion(_ n: Double = 1) -> String {
+        let bare = serving.replacing(#/\(.*?\)/#, with: "").replacing(#/(?i)\bservings?\b/#, with: "").trimmingCharacters(in: .whitespaces).lowercased()
+        let grams = grams.map { "\(Int(($0 * n).rounded())) g" }
+        var amount = n, unit = bare
+        if let m = bare.firstMatch(of: #/^(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+))?\s*/#) {
+            amount = n * (Double(m.1) ?? 1) / max(m.2.flatMap { Double($0) } ?? 1, 1)
+            unit = String(bare[m.range.upperBound...])
+        } else if bare.hasSuffix("s"), let grams { return grams } // "Pieces (89g)" doesn't say how many
+        if unit.isEmpty { return grams ?? (n == 1 ? "1 serving" : "\(n.formatted()) servings") }
+        if unit == "ounce" || unit == "ounces" { unit = "oz" }
+        if amount > 1, unit != "oz", !unit.hasSuffix("s"), !unit.contains(" ") {
+            unit = unit.hasSuffix("ch") || unit.hasSuffix("sh") ? unit + "es" : unit.hasSuffix("ty") || unit.hasSuffix("ry") ? unit.dropLast() + "ies" : unit + "s"
+        }
+        let whole = amount.rounded(.down), part = ["¼": 0.25, "⅓": 1.0 / 3, "½": 0.5, "⅔": 2.0 / 3, "¾": 0.75].first { abs($0.value - (amount - whole)) < 0.01 }?.key
+        let number = part.map { (whole > 0 ? "\(Int(whole))" : "") + $0 } ?? amount.formatted(.number.precision(.fractionLength(0...2)))
+        return number + " " + unit
+    }
     /// Grams as they count toward a full plate. Soup is mostly water, so half.
     var bulk: Double { (grams ?? 100) * (name.localizedCaseInsensitiveContains("soup") ? 0.5 : 1) }
     var isFried: Bool { allergens.contains { $0.localizedCaseInsensitiveContains("fried") } }
@@ -232,11 +250,30 @@ enum MealPlanner {
     private static let ends = ["Breakfast": 660, "Brunch": 900, "Lunch": 900, "Dinner": 1260]
     private static let weight = ["Breakfast": 0.25, "Brunch": 0.35, "Lunch": 0.35, "Dinner": 0.40]
 
+    private static func isOpen(_ m: String, _ minuteNow: Int?) -> Bool { minuteNow.map { $0 < (ends[m] ?? 1440) } ?? true }
+
+    /// Meals you eat that the hall doesn't serve. Brunch stands in for breakfast and lunch.
+    static func unserved(_ served: [String], plan: FoodPlanSettings) -> [String] {
+        plan.eats.filter { !served.contains($0) && !(served.contains("Brunch") && ["Breakfast", "Lunch"].contains($0)) }
+    }
+    /// Every meal to show for a day, in the order they come.
+    static func meals(_ served: [String], plan: FoodPlanSettings) -> [String] {
+        let order = ["Breakfast", "Brunch", "Lunch", "Dinner"], all = served + unserved(served, plan: plan)
+        return order.filter(all.contains) + all.filter { !order.contains($0) }
+    }
+
+    /// The first meal still to come that the hall serves, you eat and you haven't logged.
+    static func next(served: [String], eaten: [Meal], minuteNow: Int?, plan: FoodPlanSettings = .init()) -> String? {
+        let done = Set(eaten.compactMap(\.slot))
+        return served.first { plan.has($0) && !done.contains($0) && !($0 == "Brunch" && done.contains("Lunch")) && isOpen($0, minuteNow) }
+    }
+
     /// Calories and protein to aim for at one meal: what's left today, shared among the meals still to come.
+    /// A meal you eat still gets its share when the hall doesn't serve it, or dinner would be planned as the whole day's food.
     static func aim(for meal: String, served: [String], eaten: [Meal], targets: Targets, minuteNow: Int?, plan: FoodPlanSettings = .init()) -> MealAim {
         let done = Set(eaten.compactMap(\.slot))
         func part(_ m: String) -> Double { (weight[m] ?? 0.33) * plan.size(m).share }
-        let open = served.filter { m in m == meal || (plan.has(m) && !done.contains(m) && (minuteNow.map { $0 < (ends[m] ?? 1440) } ?? true)) }
+        let open = (served + unserved(served, plan: plan)).filter { $0 == meal || (plan.has($0) && !done.contains($0) && isOpen($0, minuteNow)) }
         let share = part(meal) / max(open.reduce(0) { $0 + part($1) }, 0.01)
         let others = eaten.filter { $0.slot != meal }
         // Snacks already eaten come out of what was kept back for them.

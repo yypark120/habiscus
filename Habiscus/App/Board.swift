@@ -7,6 +7,8 @@ struct TodayBoard: View {
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
     @State private var meals = false
+    @State private var next: (slot: String, plate: Plate)?
+    private struct Planned: Equatable { var key: String, food: FoodPlanSettings, eaten: [Meal], menu: [HallMeal]?, hour: Int }
 
     private var big: Bool { type.isAccessibilitySize }
 
@@ -79,7 +81,7 @@ struct TodayBoard: View {
     }
 
     private func food(_ log: DayLog) -> some View {
-        let plan = store.settings.food
+        let plan = store.settings.food, menu = plan.menus ? DiningLoader.shared.menus[key]?[plan.hall]?.meals : nil
         return VStack(alignment: .leading, spacing: 4) {
             SideBySide(spacing: 10) {
                 Button { Feedback.play(.tap); meals = true } label: {
@@ -105,8 +107,20 @@ struct TodayBoard: View {
                 }
             }
             if !plan.rules.isEmpty { Text(plan.rules.joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.soft).lineLimit(2) }
+            if let next {
+                Divider().padding(.vertical, 4)
+                NextMeal(key: key, slot: next.slot, plate: next.plate)
+            } else if let menu, menu.isEmpty, !DiningLoader.shared.isLoading(key, plan.hall) {
+                Text("\(plan.hall.label) has no menu posted today").font(.footnote).foregroundStyle(Palette.soft)
+            }
         }
         .tile()
+        .task(id: Planned(key: key, food: plan, eaten: log.meals, menu: menu, hour: Calendar.current.component(.hour, from: Date()))) {
+            DiningLoader.shared.restore(key)
+            let slot = SuggestedMeal.next(key: key, store: store)
+            let plate = slot.flatMap { SuggestedMeal.best($0, key: key, store: store) }
+            withAnimation(.snappy) { next = slot.flatMap { s in plate.map { (s, $0) } } }
+        }
     }
 
     @ViewBuilder private func tool(_ t: QuickTool, _ log: DayLog) -> some View {

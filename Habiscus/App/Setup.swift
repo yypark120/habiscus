@@ -129,6 +129,7 @@ struct OnboardingView: View {
                 NavigationLink { DietsForm() } label: { LabeledContent("Diets", value: s.food.diets.isEmpty ? "None" : s.food.diets.map(\.label).joined(separator: ", ")) }
                 FoodHabits()
             }
+            Section("Meal sizes") { MealSizes() }
             Section("Michigan Dining") { DiningFields() }
             Section { NavigationLink("Food plan") { FoodPlanForm() } }
         case .move:

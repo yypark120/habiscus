@@ -36,6 +36,34 @@ final class DiningTests: XCTestCase {
         let ate = [Meal(name: "x", calories: 500, protein: 30, slot: "Breakfast")]
         XCTAssertEqual(MealPlanner.aim(for: "Lunch", served: served, eaten: ate, targets: targets, minuteNow: 720).calories, 1400 * 0.35 / 0.75, accuracy: 1)
     }
+    func testDinnerIsNotTheWholeDayWhenOnlyDinnerIsServed() {
+        var big = targets; big.calories = 2200
+        func dinner(_ served: [String], _ now: Int? = nil) -> Double { MealPlanner.aim(for: "Dinner", served: served, eaten: [], targets: big, minuteNow: now).calories }
+        XCTAssertEqual(dinner(["Dinner"]), 2200 * 0.40, accuracy: 1)
+        XCTAssertEqual(dinner(["Brunch", "Dinner"]), 2200 * 0.44, accuracy: 1, "no more than a big plate")
+        XCTAssertEqual(dinner(["Lunch", "Dinner"], 960), dinner(["Dinner"], 960), accuracy: 1)
+    }
+    func testMealsTheHallDoesNotServeAreStillShown() {
+        XCTAssertEqual(MealPlanner.meals(["Dinner"], plan: .init()), ["Breakfast", "Lunch", "Dinner"])
+        XCTAssertEqual(MealPlanner.meals(["Brunch", "Dinner"], plan: .init()), ["Brunch", "Dinner"])
+        XCTAssertEqual(MealPlanner.meals(["Dinner"], plan: .init(eats: ["Lunch", "Dinner"])), ["Lunch", "Dinner"])
+        XCTAssertEqual(MealPlanner.unserved(["Breakfast", "Lunch", "Dinner"], plan: .init()), [])
+    }
+    func testNextMeal() {
+        let all = ["Breakfast", "Lunch", "Dinner"], lunch = [Meal(name: "x", slot: "Lunch")]
+        XCTAssertEqual(MealPlanner.next(served: all, eaten: [], minuteNow: 480), "Breakfast")
+        XCTAssertEqual(MealPlanner.next(served: all, eaten: [], minuteNow: 700), "Lunch")
+        XCTAssertEqual(MealPlanner.next(served: all, eaten: lunch, minuteNow: 700), "Dinner")
+        XCTAssertEqual(MealPlanner.next(served: ["Brunch", "Dinner"], eaten: lunch, minuteNow: 700), "Dinner")
+        XCTAssertEqual(MealPlanner.next(served: all, eaten: [], minuteNow: 480, plan: .init(eats: ["Lunch", "Dinner"])), "Lunch")
+        XCTAssertNil(MealPlanner.next(served: all, eaten: [], minuteNow: 1300)); XCTAssertNil(MealPlanner.next(served: [], eaten: [], minuteNow: 480))
+    }
+    func testPortions() {
+        func p(_ s: String, _ n: Double = 1) -> String { var f = Self.menus[0].meals![0].items[0]; f.serving = s; return f.portion(n) }
+        XCTAssertEqual([p("3 oz Serving (91g)"), p("3 oz Serving (91g)", 1.5), p("1/2 Cup (113g)"), p("1/2 Cup (113g)", 2), p("1/2 cup Serving (84g)", 3)], ["3 oz", "4½ oz", "½ cup", "1 cup", "1½ cups"])
+        XCTAssertEqual([p("Slice (113g)"), p("Slice (113g)", 2), p("Sandwich (145g)", 2), p("Patty (43g)", 2), p("Pieces (89g)", 2), p("1/2 Serving (43g)"), p("Ounce (28g)", 2)], ["1 slice", "2 slices", "2 sandwiches", "2 patties", "178 g", "43 g", "2 oz"])
+        for hall in Self.menus { for m in hall.meals! { for f in m.items where f.hasFacts { XCTAssertFalse(f.portion().trimmingCharacters(in: .whitespaces).isEmpty, f.name) } } }
+    }
     func testEatingOutShrinksTheNextMeal() {
         let out = [Meal(name: "Burger and fries", calories: 1400, slot: "Lunch", place: "Somewhere", rough: true)]
         let dinner = MealPlanner.aim(for: "Dinner", served: ["Breakfast", "Lunch", "Dinner"], eaten: out, targets: targets, minuteNow: 1020)

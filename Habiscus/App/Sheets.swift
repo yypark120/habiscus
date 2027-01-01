@@ -33,7 +33,7 @@ struct MealSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if editing == nil, key <= store.today, let slot = m.slot { SuggestedMeal(key: key, slot: slot, plate: suggested) { dismiss() } }
+                if editing == nil, let slot = m.slot { SuggestedMeal(key: key, slot: slot, plate: suggested) { dismiss() } }
                 Section {
                     TextField("What was it?", text: $m.name)
                     TextField("Where from? (optional)", text: $place)

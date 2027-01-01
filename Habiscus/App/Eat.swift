@@ -20,6 +20,8 @@ struct EatView: View {
 
     private var menu: [HallMeal] { dining.menus[date]?[hall]?.meals ?? [] }
     private var items: [FoodItem] { menu.first { $0.name == meal }?.items ?? [] }
+    private var meals: [String] { MealPlanner.meals(menu.map(\.name), plan: store.settings.food) }
+    private var isServed: Bool { menu.contains { $0.name == meal } }
     private var isToday: Bool { date == store.today }
     private var eaten: [Meal] { store.log(date).meals }
     private var logged: Bool { eaten.contains { $0.slot == meal } }
@@ -49,8 +51,8 @@ struct EatView: View {
                     if dining.isLoading(date, hall) && menu.isEmpty {
                         ProgressView("Getting the menu").frame(maxWidth: .infinity).padding(40)
                     } else if menu.isEmpty { empty } else {
-                        Segments("Meal", selection: $meal, menu.map { ($0.name, $0.name) })
-                        suggestion
+                        if meals.count > 1 { Segments("Meal", selection: $meal, meals.map { ($0, $0) }) }
+                        if isServed { suggestion } else { unserved }
                         more
                     }
                     }
@@ -89,6 +91,7 @@ struct EatView: View {
             #if DEBUG
             if Demo.value("-compare") != nil { try? await Task.sleep(for: .seconds(1)); await compare() }
             if Demo.value("-dating") != nil { dating = true }
+            if let m = Demo.value("-meal") { meal = m }
             #endif
             await dining.warm(hall, from: date)
         }
@@ -109,11 +112,11 @@ struct EatView: View {
     }
 
     private func replan(chooseMeal: Bool = false) {
-        if chooseMeal || !menu.contains(where: { $0.name == meal }) {
+        if chooseMeal || !meals.contains(meal) {
             let hour = Calendar.current.component(.hour, from: Date())
             let next = menu.filter { m in store.settings.food.has(m.name) && !eaten.contains { $0.slot == m.name } }.map(\.name)
             // Another day keeps the meal you were looking at.
-            let guess = !isToday ? menu.first { $0.name == meal }?.name ?? next.first : hour < 11 ? next.first : hour < 15 ? next.first { $0 != "Breakfast" } : next.last
+            let guess = !isToday ? meals.first { $0 == meal } ?? next.first : hour < 11 ? next.first : hour < 15 ? next.first { $0 != "Breakfast" } : next.last
             meal = guess ?? menu.last?.name ?? ""
         }
         let a = aim
@@ -152,7 +155,7 @@ struct EatView: View {
                 }
             }
             (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
-                if date <= store.today { Button("Add food", systemImage: "plus") { Feedback.play(.tap); adding = true } }
+                Button("Add food", systemImage: "plus") { Feedback.play(.tap); adding = true }
                 if !log.meals.isEmpty { Button("\(log.meals.count) logged") { Feedback.play(.tap); eating = true } }
                 NavigationLink { FoodPlanForm() } label: { Label("Food plan", systemImage: "slider.horizontal.3") }
             }
@@ -172,7 +175,7 @@ struct EatView: View {
     private var more: some View {
         SideBySide(spacing: 8) {
             Button { Feedback.play(.tap); comparing = true } label: { Label("Other halls", systemImage: "building.2.fill").frame(maxWidth: .infinity, minHeight: 28) }
-            NavigationLink { subpage("Full menu") { everything } } label: { Label("Full menu", systemImage: "list.bullet").frame(maxWidth: .infinity, minHeight: 28) }
+            if isServed { NavigationLink { subpage("Full menu") { everything } } label: { Label("Full menu", systemImage: "list.bullet").frame(maxWidth: .infinity, minHeight: 28) } }
         }
         .font(.subheadline.weight(.medium)).buttonStyle(.glass)
     }
@@ -198,18 +201,41 @@ struct EatView: View {
         }
     }
 
+    private var mealTitle: some View {
+        HStack(spacing: 6) {
+            Text("Your \(meal.lowercased())").crayon(.headline).lineLimit(1).minimumScaleFactor(0.8)
+            if logged { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss).accessibilityLabel("Done") }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A meal you eat that this hall doesn't serve, so it's typed in instead.
+    private var unserved: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SideBySide(spacing: 8) {
+                mealTitle
+                Button { Feedback.play(.tap); adding = true } label: { AddPill() }.buttonStyle(.plain).accessibilityLabel("Add \(meal.lowercased())")
+            }
+            Note("Not being served at \(hall.label.replacing("-", with: "\u{2011}")).\nAdd it manually.").font(.subheadline).foregroundStyle(Palette.soft)
+        }
+        .tile()
+    }
+
     private var suggestion: some View {
         let a = aim, t = plate.total, plan = store.settings.food
-        let goals = [plan.track.contains(.calories) ? "about \(Int(a.calories)) cal" : nil, plan.track.contains(.protein) ? "\(Int(a.protein)) g protein" : nil, plan.track.contains(.carbs) ? "up to \(Int(a.carbs)) g \(plan.netCarbs ? "net carbs" : "carbs")" : nil].compactMap { $0 }
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("Your \(meal.lowercased())").crayon(.headline)
-                if logged { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss).accessibilityLabel("Done") }
-                Spacer()
-                Picker("\(meal) size", selection: .init(get: { plan.size(meal) }, set: { v in Feedback.play(.rustle); store.updateSettings { $0.food.sizes[meal] = v } })) { ForEach(MealSize.allCases) { Text($0.label).tag($0) } }
-                    .pickerStyle(.menu).fixedSize().padding(.trailing, -10).padding(.vertical, -8)
+            // Add stays at the top, since a full plate pushes the end of the card under the tab bar.
+            SideBySide(spacing: 8) {
+                mealTitle
+                HStack(spacing: 8) {
+                if options.count > 1 {
+                    Button { Feedback.play(.rustle); pick = (pick + 1) % options.count; withAnimation { plate = options[pick] } } label: { Label("Swap", systemImage: "arrow.triangle.2.circlepath").frame(minHeight: 24) }
+                        .font(.subheadline.weight(.medium)).buttonStyle(.glass).fixedSize()
+                }
+                if !plate.items.isEmpty { Button { log() } label: { AddPill() }.buttonStyle(.plain).accessibilityLabel(logged ? "Add \(meal.lowercased()) again" : "Add \(meal.lowercased())") }
+                }
             }
-            if !goals.isEmpty { Text("Aim for " + goals.formatted(.list(type: .and))).font(.footnote).foregroundStyle(Palette.soft) }
+            Segments("\(meal) size", selection: .init(get: { plan.size(meal) }, set: { v in store.updateSettings { $0.food.sizes[meal] = v } }), MealSize.allCases.map { ($0, $0.label) })
             if plate.items.isEmpty { Note("Nothing here fits the plan. Add dishes from the full menu.").font(.subheadline) }
             ForEach(plate.items) { i in
                 FoodRow(food: i.food, servings: i.servings) { n in
@@ -221,19 +247,10 @@ struct EatView: View {
             if !plate.items.isEmpty {
                 if !plan.track.isEmpty {
                     Divider()
-                    Text("Total: " + plan.text(t)).font(.footnote.weight(.semibold))
+                    Text(plan.text(t)).font(.subheadline.weight(.semibold)).accessibilityLabel("Total, " + plan.text(t))
                 }
-                if t.calories < a.calories * 0.85, plan.track.contains(.calories) { Note("About \(Int((a.calories - t.calories) / 10) * 10) cal under your goal, to keep this a normal amount of food. A snack can make it up.").font(.footnote).foregroundStyle(Palette.soft) }
+                if t.calories < a.calories * 0.85, plan.track.contains(.calories) { Note("Leaves about \(Int((a.calories - t.calories) / 10) * 10) cal for a snack.").font(.footnote).foregroundStyle(Palette.soft) }
                 if !plan.diets.isEmpty { Note("Chosen from Michigan Dining's labels. Ask the staff about certification or cross-contact.").font(.footnote).foregroundStyle(Palette.soft) }
-                HStack(spacing: 8) {
-                    if date <= store.today { Button { log() } label: { Text(logged ? "Add again" : "Add \(meal.lowercased())").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(MainButton()) }
-                    if options.count > 1 {
-                        Button { Feedback.play(.rustle); pick = (pick + 1) % options.count; withAnimation { plate = options[pick] } } label: {
-                            Label("Swap", systemImage: "arrow.triangle.2.circlepath").frame(minHeight: 30)
-                        }
-                        .buttonStyle(.glass)
-                    }
-                }
             }
         }
         .tile()
@@ -312,7 +329,7 @@ struct FoodRow: View {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(food.name).font(.subheadline.weight(.medium)).lineLimit(open ? nil : 2)
-                        Text((MealPlanner.allowed(food, plan: plan) ? "" : "Not on your plan · ") + (food.hasFacts ? plan.text(food.facts, only: [.calories, .protein]).isEmpty ? food.serving : plan.text(food.facts, only: [.calories, .protein]) : "No nutrition facts published"))
+                        Text(subtitle)
                             .font(.footnote).foregroundStyle(Palette.soft)
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
@@ -333,6 +350,11 @@ struct FoodRow: View {
                     .font(.footnote).foregroundStyle(Palette.soft)
             }
         }
+    }
+    /// The amount and its numbers, for as many servings as are on the plate.
+    private var subtitle: String {
+        let n = servings > 0 ? servings : 1
+        return ([MealPlanner.allowed(food, plan: plan) ? "" : "Not on your plan"] + (food.hasFacts ? [food.portion(n), plan.text(food.facts * n, only: [.calories, .protein])] : ["No nutrition facts published"])).filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private func step(_ icon: String, _ label: String, _ n: Double) -> some View {
         Button(label, systemImage: icon) { Feedback.play(.rustle); set(n) }
@@ -374,6 +396,43 @@ private struct DayPicker: View {
     private func choose(_ d: String) { Feedback.play(d < date ? .back : .tap); date = d; dismiss() }
 }
 
+/// The label of a button that logs a suggested plate.
+private struct AddPill: View {
+    var body: some View {
+        Label("Add", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.card).padding(.horizontal, 14).frame(minHeight: 36)
+            .background(Palette.moss, in: .capsule).contentShape(.capsule).fixedSize()
+    }
+}
+
+/// The next meal's suggested plate on Today's Food card, with a button that logs it.
+struct NextMeal: View {
+    var key: String, slot: String, plate: Plate
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    var body: some View {
+        let plan = store.settings.food
+        SideBySide(spacing: 10) {
+            Button { Feedback.play(.tap); router.tab = .eat } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Suggested \(slot.lowercased())").font(.footnote.weight(.semibold)).foregroundStyle(Palette.soft)
+                    Text(plate.title).font(.subheadline.weight(.medium)).lineLimit(type.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
+                    if !plan.track.isEmpty { Text(plan.text(plate.total, only: [.calories, .protein])).font(.footnote).foregroundStyle(Palette.soft) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens Eat")
+            Button {
+                Feedback.play(.tap)
+                withAnimation(.snappy) { store.update(key) { $0.meals.append(Meal(plate, slot: slot, at: Date())) } }
+            } label: {
+                AddPill()
+            }
+            .buttonStyle(.plain).accessibilityLabel("Add suggested \(slot.lowercased())")
+        }
+    }
+}
+
 /// The plate suggested for one meal, with a button that logs it. Shown at the top of Add food.
 struct SuggestedMeal: View {
     var key: String, slot: String
@@ -386,6 +445,12 @@ struct SuggestedMeal: View {
     private static func served(_ slot: String, _ key: String, _ hall: DiningHall) -> HallMeal? {
         let meals = DiningLoader.shared.menus[key]?[hall]?.meals ?? []
         return meals.first { $0.name == slot } ?? (["Breakfast", "Lunch"].contains(slot) ? meals.first { $0.name == "Brunch" } : nil)
+    }
+    /// The next meal to come today, from the menus loaded so far.
+    static func next(key: String, store: Store) -> String? {
+        let plan = store.settings.food, c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        guard plan.menus else { return nil }
+        return MealPlanner.next(served: (DiningLoader.shared.menus[key]?[plan.hall]?.meals ?? []).map(\.name), eaten: store.log(key).meals, minuteNow: c.hour! * 60 + c.minute!, plan: plan)
     }
     /// The best plate from the menus loaded so far. The sheet calls this, since a section with nothing in it can't start its own work.
     static func best(_ slot: String, key: String, store: Store) -> Plate? {
