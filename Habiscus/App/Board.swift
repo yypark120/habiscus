@@ -9,18 +9,17 @@ struct TodayBoard: View {
     @State private var meals = false
 
     private var big: Bool { type.isAccessibilitySize }
-    private static func isSmall(_ c: TodayCard) -> Bool { [.photos, .reading, .weight].contains(c) }
 
     var body: some View {
-        let log = store.log(key), cards = store.settings.shownCards, small = cards.filter(Self.isSmall)
-        ForEach(cards.filter { !Self.isSmall($0) || $0 == small.first }) { c in
+        let log = store.log(key)
+        ForEach(store.settings.shownCards) { c in
             switch c {
             case .water: water(log).id("water")
             case .workouts: SideBySide(spacing: 8) { workout(.outdoor, log); workout(.main, log) }
             case .food: food(log)
             case .habits: habits(log).id("habits")
             case .mood: mood(log)
-            case .photos, .reading, .weight: HStack(spacing: 8) { ForEach(small) { tiles($0, log) } }
+            case .tools: HStack(spacing: 8) { ForEach(store.settings.shownTools) { tool($0, log) } }
             }
         }
         .foregroundStyle(Palette.ink)
@@ -45,7 +44,7 @@ struct TodayBoard: View {
                 if !big { amount }
                 Spacer(minLength: 0)
                 if !log.water.isEmpty {
-                    Button("Undo", systemImage: "arrow.uturn.backward") { Feedback.play(.tap); withAnimation { store.update(key) { _ = $0.water.popLast() } } }
+                    Button("Undo", systemImage: "arrow.uturn.backward") { Feedback.play(.back); withAnimation { store.update(key) { _ = $0.water.popLast() } } }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Palette.soft).frame(width: 44, height: 32).contentShape(.rect).padding(.vertical, -4)
                 }
             }
@@ -110,14 +109,15 @@ struct TodayBoard: View {
         .tile()
     }
 
-    @ViewBuilder private func tiles(_ c: TodayCard, _ log: DayLog) -> some View {
-        switch c {
-        case .photos:
+    @ViewBuilder private func tool(_ t: QuickTool, _ log: DayLog) -> some View {
+        switch t {
+        case .photo:
             tile("Photo", "camera.fill", log.progressPhoto == nil ? "Take it" : "Taken", done: log.progressPhoto != nil, photo: log.progressPhoto, tint: TaskKind.photo.color) { router.sheet = .photo(.progress, key) }
-            if store.settings.outfitPhotos { tile("Outfit", "tshirt.fill", log.outfitPhoto == nil ? "Take it" : "Taken", done: log.outfitPhoto != nil, photo: log.outfitPhoto, tint: TaskKind.photo.color) { router.sheet = .photo(.outfit, key) } }
+        case .outfit:
+            tile("Outfit", "tshirt.fill", log.outfitPhoto == nil ? "Take it" : "Taken", done: log.outfitPhoto != nil, photo: log.outfitPhoto, tint: TaskKind.photo.color) { router.sheet = .photo(.outfit, key) }
         case .reading:
             tile("Reading", "book.fill", "\(log.readTotal) of \(log.goals.readGoal) \(log.goals.readMinutes == nil ? "pages" : "min")", done: log.isDone(.reading), share: Double(log.readTotal) / Double(max(log.goals.readGoal, 1)), tint: TaskKind.reading.color) { router.sheet = .reading(key) }
-        default:
+        case .weight:
             tile("Weight", "scalemass.fill", log.weight.map(store.settings.bodyUnit.text) ?? "Weigh in", done: log.weight != nil, tint: Palette.sun) { router.sheet = .weight(key) }
         }
     }

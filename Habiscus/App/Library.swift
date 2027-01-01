@@ -153,7 +153,7 @@ struct BookEditor: View {
                     Toggle("Finished", isOn: .init(get: { book.finishedOn != nil }, set: { book.finishedOn = $0 ? store.today : nil; book.readBefore = nil }))
                     if book.finishedOn != nil { Picker("How was it?", selection: $book.rating) { Ratings() } }
                 }
-                Section { Button("Delete book", role: .destructive) { removing = true } }
+                Section { Button("Delete book", role: .destructive) { Feedback.play(.tap); removing = true }.foregroundStyle(Palette.red) }
             }
             .formPage().navigationTitle("Book").navigationBarTitleDisplayMode(.inline)
             .toolbar {

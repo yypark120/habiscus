@@ -164,9 +164,9 @@ struct EatView: View {
         .font(.subheadline.weight(.medium)).buttonStyle(.glass)
     }
     private func subpage(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        ScrollView { content().padding(14) }.foregroundStyle(Palette.ink).background(Palette.page).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        ScrollView { content().padding(14) }.foregroundStyle(Palette.ink).background(Palette.page).navigationTitle(title).navigationBarTitleDisplayMode(.inline).pageSounds()
     }
-    private func step(_ n: Int) { Feedback.play(.tap); date = Day.adding(n, to: date) }
+    private func step(_ n: Int) { Feedback.play(n < 0 ? .back : .tap); date = Day.adding(n, to: date) }
 
     private var empty: some View {
         Card(title: dining.problem == nil ? "No menu posted" : "Couldn't get the menu") {

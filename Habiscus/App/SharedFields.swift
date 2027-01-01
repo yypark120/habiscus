@@ -22,7 +22,6 @@ struct LookPicker: View {
     var body: some View {
         let look = store.settings.appearance
         Segments("Light and dark", selection: .init(get: { look == .light ? Mode.light : look == .dark ? .dark : .automatic }, set: { m in
-            Feedback.play(.tap)
             Fader.fade { store.updateSettings { $0.appearance = m == .light ? .light : m == .dark ? .dark : .sun } }
         }), Mode.allCases.map { ($0, $0.rawValue) })
         if full, look == .sun || look == .phone {

@@ -4,13 +4,14 @@ struct TodayView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @State private var arranging = false
+    @State private var peek = Peek()
 
     var body: some View {
         let log = store.log(key), c = store.challenge
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(spacing: 0) {
-                    HabiscusScene(log: log)
+                    HabiscusScene(log: log, peek: peek)
                     .frame(height: 244)
                     .overlay(alignment: .topLeading) { header(c, log: log).padding(.top, 62).padding(.horizontal, 20) }
                     VStack(spacing: 8) {
@@ -22,6 +23,7 @@ struct TodayView: View {
                 .padding(.bottom, 10)
             }
             .ignoresSafeArea(edges: .top).sharpHill(244)
+            .onScrollGeometryChange(for: Double.self) { max(0, -$0.contentOffset.y - $0.contentInsets.top).rounded() } action: { _, d in peek.pulled(d) }
             .onChange(of: router.toHabits, initial: true) { _, n in if n > 0 { withAnimation { scroll.scrollTo("habits", anchor: .center) } } }
             #if DEBUG
             .defaultScrollAnchor(Demo.value("-anchor") == "mid" ? .center : .top)
@@ -91,11 +93,9 @@ struct DayCards: View {
             case .water: water(log)
             case .workouts: workouts(log)
             case .food: food(log)
-            case .photos: photos(log)
-            case .reading: reading(log)
+            case .tools: tools(log)
             case .habits: HabitsCard(key: key)
             case .mood: mood(log)
-            case .weight: weight(log)
             }
         }
     }
@@ -109,7 +109,7 @@ struct DayCards: View {
                 Spacer()
                 if !log.water.isEmpty {
                     Button {
-                        Feedback.play(.tap)
+                        Feedback.play(.back)
                         withAnimation { store.update(key) { _ = $0.water.popLast() } }
                     } label: {
                         Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
@@ -173,11 +173,22 @@ struct DayCards: View {
         }
     }
 
-    private func photos(_ log: DayLog) -> some View {
+    /// The two photos share a card, at the place of whichever comes first.
+    @ViewBuilder private func tools(_ log: DayLog) -> some View {
+        let shown = store.settings.shownTools, slots = shown.filter { $0 == .photo || $0 == .outfit }
+        ForEach(shown.filter { !slots.contains($0) || $0 == slots.first }) { t in
+            switch t {
+            case .photo, .outfit: photos(log, slots)
+            case .reading: reading(log)
+            case .weight: weight(log)
+            }
+        }
+    }
+
+    private func photos(_ log: DayLog, _ slots: [QuickTool]) -> some View {
         Card(title: "Photos", kind: .photo, done: log.isDone(.photo)) {
             HStack(spacing: 12) {
-                photo("Progress", log.progressPhoto, .progress)
-                if store.settings.outfitPhotos { photo("Outfit", log.outfitPhoto, .outfit) }
+                ForEach(slots) { $0 == .photo ? photo("Progress", log.progressPhoto, .progress) : photo("Outfit", log.outfitPhoto, .outfit) }
             }
         }
     }
@@ -270,7 +281,7 @@ struct MealRows: View {
                 Button("Edit", systemImage: "pencil") { editing = m }
                 Button("Delete", systemImage: "trash", role: .destructive) { delete(m) }
             }
-            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(m) } }
+            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { delete(m) }.tint(Color(0xB3261E, 0xB3261E)) }
         }
         .sheet(item: $editing) { MealSheet(key: key, editing: $0) }
     }

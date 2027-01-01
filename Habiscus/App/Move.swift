@@ -160,7 +160,7 @@ struct WorkoutView: View {
             } label: { Text("Save workout").frame(maxWidth: .infinity).padding(.vertical, 6) }
             .buttonStyle(MainButton())
         }
-        .padding(24).fontDesign(.rounded).tint(Palette.moss).presentationDetents([.height(240)])
+        .padding(24).fontDesign(.rounded).tint(Palette.moss).pageSounds().presentationDetents([.height(240)])
     }
 }
 

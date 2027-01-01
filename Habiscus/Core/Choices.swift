@@ -145,20 +145,27 @@ enum BodyUnit: String, Codable, CaseIterable, Identifiable {
 
 /// The cards on Today, in the order you want them.
 enum TodayCard: String, Codable, CaseIterable, Identifiable {
-    case water, workouts, food, photos, reading, habits, mood, weight
+    case tools, water, workouts, food, habits, mood
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String { self == .tools ? "Quick tools" : rawValue.capitalized }
     /// The tasks logged on this card. While one is part of a full day, the card stays.
     var tasks: [TaskKind] {
         switch self {
         case .water: [.water]
         case .workouts: [.main, .outdoor]
         case .food: [.diet]
-        case .photos: [.photo]
-        case .reading: [.reading]
-        case .habits, .mood, .weight: []
+        case .tools: QuickTool.allCases.compactMap(\.task)
+        case .habits, .mood: []
         }
     }
+}
+
+/// The icons in the Quick tools card.
+enum QuickTool: String, Codable, CaseIterable, Identifiable {
+    case photo, outfit, reading, weight
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    var task: TaskKind? { switch self { case .photo: .photo; case .reading: .reading; case .outfit, .weight: nil } }
 }
 
 enum Look: String, Codable, CaseIterable, Identifiable {

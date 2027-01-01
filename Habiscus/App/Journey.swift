@@ -5,7 +5,7 @@ struct JourneyView: View {
     enum Page: String, CaseIterable { case days = "Days", lapse = "Timelapse", weight = "Weight", books = "Books" }
     @Environment(Router.self) private var router
     @Environment(Store.self) private var store
-    private var pages: [Page] { Page.allCases.filter { $0 != .weight || store.settings.isShown(.weight) } }
+    private var pages: [Page] { Page.allCases.filter { $0 != .weight || store.settings.isShown(QuickTool.weight) } }
 
     private var cast: [HillHeader<EmptyView>.Actor] {
         switch router.journey {
@@ -134,7 +134,7 @@ struct DayDetail: View {
         ScrollView {
             VStack(spacing: 14) { if editing { DayCards(key: key) { sheet = $0 } } else { SnapshotCard(key: key) } }.padding(16)
         }
-        .background(Palette.page)
+        .background(Palette.page).pageSounds()
         .navigationTitle(key.dayTitle).navigationBarTitleDisplayMode(.inline)
         .toolbar { Button(editing ? "Done" : "Edit") { withAnimation { editing.toggle() } } }
         .sheet(item: $sheet) { SheetView(sheet: $0) }
@@ -164,7 +164,7 @@ private struct TimelapsePage: View {
                     .overlay(alignment: .bottomLeading) {
                         VStack(alignment: .leading) {
                             Text(Challenge.number(for: d.key, settings: store.settings, days: store.days).map { "Day \($0)" } ?? "Before day 1").font(.headline)
-                            Text([d.key.dayTitle, store.settings.isShown(.weight) ? d.weight.map(store.settings.bodyUnit.text) : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
+                            Text([d.key.dayTitle, store.settings.isShown(QuickTool.weight) ? d.weight.map(store.settings.bodyUnit.text) : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
                         }
                         .monospacedDigit().padding(.horizontal, 16).padding(.vertical, 10).glassEffect(.regular, in: .rect(cornerRadius: 18)).padding(12)
                     }
@@ -181,7 +181,7 @@ private struct TimelapsePage: View {
                 }
             }
         }
-        .onChange(of: outfit) { Feedback.play(.tap); at = 0; playing = false }
+        .onChange(of: outfit) { at = 0; playing = false }
         .onDisappear { playing = false }
         .task(id: playing) {
             while playing, !Task.isCancelled {
@@ -216,7 +216,7 @@ private struct WeightPage: View {
                 Chart {
                     if let goal { RuleMark(y: .value("Goal", u.shown(goal))).foregroundStyle(Palette.sun).lineStyle(.init(lineWidth: 2, dash: [6, 5])) }
                     ForEach(points) { p in
-                    PointMark(x: .value("Date", p.date), y: .value("Weight", u.shown(p.lb))).foregroundStyle(Palette.soft.opacity(0.5)).symbolSize(22)
+                    PointMark(x: .value("Date", p.date), y: .value("Weight", u.shown(p.lb))).foregroundStyle(Palette.soft.opacity(0.75)).symbolSize(22)
                     LineMark(x: .value("Date", p.date), y: .value("Average", u.shown(p.avg))).foregroundStyle(Palette.moss).lineStyle(.init(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
                     }
                 }

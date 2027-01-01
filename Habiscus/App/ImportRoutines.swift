@@ -29,7 +29,7 @@ struct ImportRoutines: View {
                         Button("Tidy up with Apple Intelligence", systemImage: "text.badge.checkmark") { Task { await tidy() } }.disabled(busy != nil)
                     }
                     if let before { Button("Undo tidy up", systemImage: "arrow.uturn.backward") { text = before; self.before = nil } }
-                    if !text.isEmpty { Button("Clear", role: .destructive) { text = ""; before = nil; note = nil } }
+                    if !text.isEmpty { Button("Clear", role: .destructive) { text = ""; before = nil; note = nil }.foregroundStyle(Palette.red) }
                 } header: { Text("Your plan") } footer: { Text("Habiscus doesn't check whether a plan is safe for you.") }
 
                 ForEach(Array(found.routines.enumerated()), id: \.offset) { _, r in
@@ -57,7 +57,7 @@ struct ImportRoutines: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(found.routines.isEmpty || busy != nil) }
             }
         }
-        .fullScreenCover(isPresented: $camera) { CaptureView(title: "Workout plan", rear: true) { i in Task { await scan(i) } } }
+        .fullScreenCover(isPresented: $camera) { CaptureView(title: "Workout plan", rear: true) { i in Task { await scan(i) } }.pageSounds() }
         #if DEBUG
         .task { if let f = Demo.value("-import"), let i = UIImage(contentsOfFile: f) { await scan(i) } }
         #endif

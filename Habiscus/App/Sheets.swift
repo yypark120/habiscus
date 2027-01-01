@@ -81,7 +81,7 @@ struct MealSheet: View {
             }
         }
         .presentationDetents([.large])
-        .fullScreenCover(isPresented: $camera) { CaptureView(title: "Food") { image = $0 } }
+        .fullScreenCover(isPresented: $camera) { CaptureView(title: "Food") { image = $0 }.pageSounds() }
         .sheet(item: $finding) { f in
             FoodSearch(start: f.replacing?.name.prefix { $0 != "," }.description ?? "") { food in
                 var parts = m.parts ?? []

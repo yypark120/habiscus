@@ -20,7 +20,7 @@ struct HabiscusApp: App {
 @MainActor @Observable
 final class Router {
     static let shared = Router()
-    enum Tab: String { case today, eat, move, journey, settings }
+    enum Tab: String, CaseIterable { case today, eat, move, journey, settings }
     enum Sheet: Identifiable, Hashable {
         case photo(Store.PhotoSlot, String), meal(String), reading(String), weight(String), snapshot(String), habits, newHabit
         var id: Self { self }
@@ -106,6 +106,10 @@ struct RootView: View {
             }
         }
         .sheet(item: $router.sheet) { SheetView(sheet: $0).scrollDismissesKeyboard(.immediately) }
+        .onChange(of: router.tab) { old, new in
+            let all = Router.Tab.allCases
+            Feedback.play(all.firstIndex(of: new)! < all.firstIndex(of: old)! ? .back : .tap)
+        }
         .scrollDismissesKeyboard(.immediately) // number pads have no return key
         .alert("Something went wrong", isPresented: .init(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } })) {} message: {
             Text(store.saveError ?? "")
@@ -143,5 +147,6 @@ struct SheetView: View {
         }
         .fontDesign(.rounded)
         .tint(Palette.moss)
+        .pageSounds()
     }
 }

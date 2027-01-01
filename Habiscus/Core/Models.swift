@@ -273,6 +273,8 @@ struct AppSettings: Codable, Equatable {
     var volume = 1.0
     /// Today's cards in order. Any left out are hidden.
     var cards = TodayCard.allCases
+    /// The icons in Quick tools, in order. Any left out are hidden. The outfit icon also needs `outfitPhotos`.
+    var tools = QuickTool.allCases
     /// A second photo beside the progress photo.
     var outfitPhotos = false
     /// Your own words, by Mood raw value.
@@ -308,9 +310,30 @@ struct AppSettings: Codable, Equatable {
     func water(_ oz: Int) -> String { waterUnit.text(oz, bottle: bottleOz) }
     var appearance: Look { get { look ?? (followsSun ? .sun : .phone) } set { look = newValue; followsSun = newValue == .sun } }
     func name(_ m: Mood) -> String { moodNames[m.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? m.label }
-    func isShown(_ c: TodayCard) -> Bool { cards.contains(c) || c.tasks.contains(where: goals.tasks.contains) }
+    func isNeeded(_ c: TodayCard) -> Bool { c.tasks.contains(where: goals.tasks.contains) }
+    func isNeeded(_ t: QuickTool) -> Bool { t.task.map(goals.tasks.contains) ?? false }
+    func isShown(_ c: TodayCard) -> Bool { (cards.contains(c) || isNeeded(c)) && (c != .tools || !shownTools.isEmpty) }
+    /// True when the icon is on Today, which takes its card being there too.
+    func isShown(_ t: QuickTool) -> Bool { shownTools.contains(t) && isShown(.tools) }
     /// Cards to show, with any that a task needs but that were left out at the end.
-    var shownCards: [TodayCard] { cards + TodayCard.allCases.filter { !cards.contains($0) && isShown($0) } }
+    var shownCards: [TodayCard] { (cards + TodayCard.allCases.filter { !cards.contains($0) }).filter(isShown) }
+    var shownTools: [QuickTool] {
+        (tools + QuickTool.allCases.filter { !tools.contains($0) && isNeeded($0) }).filter { $0 != .outfit || outfitPhotos }
+    }
+    mutating func show(_ c: TodayCard) {
+        cards = shownCards.filter { $0 != c } + [c]
+        if c == .tools, shownTools.isEmpty { tools = QuickTool.allCases }
+    }
+    mutating func hide(_ c: TodayCard) { cards.removeAll { $0 == c } }
+    mutating func show(_ t: QuickTool) {
+        tools = shownTools.filter { $0 != t } + [t]
+        if t == .outfit { outfitPhotos = true }
+        if !isShown(.tools) { show(.tools) }
+    }
+    mutating func hide(_ t: QuickTool) {
+        tools.removeAll { $0 == t }
+        if t == .outfit { outfitPhotos = false }
+    }
     /// True when the outdoor reminder is before noon.
     var outdoorIsMorning: Bool { (reminders.first { $0.kind == .outdoorWorkout }?.times.min() ?? 480) < 720 }
 }
@@ -323,7 +346,7 @@ enum Tolerant {
         enc.dateEncodingStrategy = .iso8601
         dec.dateDecodingStrategy = .iso8601
         let base = try JSONSerialization.jsonObject(with: enc.encode(fallback))
-        let saved = try JSONSerialization.jsonObject(with: data)
+        let saved = foldTools(try JSONSerialization.jsonObject(with: data))
         let merged = try JSONSerialization.data(withJSONObject: merge(base, saved))
         return try dec.decode(T.self, from: merged)
     }
@@ -333,6 +356,18 @@ enum Tolerant {
         enc.dateEncodingStrategy = .iso8601
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try enc.encode(value)
+    }
+
+    /// Photos, reading and weight used to be cards of their own. They become icons in Quick tools, which takes the place of the first.
+    /// The old standard order gives way to the new one.
+    private static func foldTools(_ saved: Any) -> Any {
+        guard var d = saved as? [String: Any], d["tools"] == nil, let old = d["cards"] as? [String] else { return saved }
+        if old == ["water", "workouts", "food", "photos", "reading", "habits", "mood", "weight"] { d["cards"] = nil; return d }
+        let parts = ["photos": ["photo", "outfit"], "reading": ["reading"], "weight": ["weight"]]
+        var cards: [String] = []
+        for c in old.map({ parts[$0] == nil ? $0 : "tools" }) where !cards.contains(c) { cards.append(c) }
+        d["cards"] = cards; d["tools"] = old.flatMap { parts[$0] ?? [] }
+        return d
     }
 
     private static func merge(_ base: Any, _ over: Any) -> Any {

@@ -77,6 +77,7 @@ def brush(b, t, d, amp):
 
 def app_sounds():
     save("tap", tap("bubble"))
+    save("back", tap("moss"))
     b = buf(0.5); drop(b, 0, 420, 980); drop(b, 0.11, 520, 1250, 0.35, 0.09); save("drop", b)
     b = buf(0.9); rustle(b, 0, 0.28); mallet(b, 0.08, 587.3, 0.4, 7); mallet(b, 0.19, 880, 0.45, 6); save("wake", b)
     b = buf(0.5); rustle(b, 0, 0.45, 0.3); save("rustle", b)
@@ -153,6 +154,25 @@ def squeak(b, t, d, points, amp=1.0, grip=1.0):
         slip = 1 - .38 * grip * (.5 + .5 * math.sin(2 * math.pi * (46 + 24 * u) * i / R)) ** 2
         b[s + i] += amp * smooth(u / .1) * smooth((1 - u) / .3) * slip * (.7 * y + .5 * rub(random.uniform(-1, 1), f * 2.6, 1.6))
 
+def splash(b, t, d, amp=1.0):
+    """Water thrown up and falling back: a wide slap that darkens, then drips."""
+    s, a, c = int(t * R), Band(), Band()
+    for i in range(int(d * R)):
+        u = i / (d * R); x = random.uniform(-1, 1)
+        b[s + i] += amp * smooth(i / 90) * ((1 - u) ** 2.6 * 1.3 * a(x, 2600 - 1700 * u, .8) + .5 * math.sin(math.pi * u) ** 2 * c(x, 4200, 1.5))
+def thud(b, t, amp=1.0):
+    """Something heavy landing on turf, with enough of a knock to hear on a phone speaker."""
+    s, ph, dirt = int(t * R), 0.0, Band()
+    for i in range(int(.3 * R)):
+        x = i / R; ph += 2 * math.pi * (62 + 150 * math.exp(-38 * x)) / R
+        b[s + i] += amp * smooth(i / 50) * (1.1 * math.exp(-13 * x) * math.sin(ph) + .5 * math.exp(-24 * x) * math.sin(3.1 * ph) + 2.2 * math.exp(-34 * x) * dirt(random.uniform(-1, 1), 620, .9))
+def shutter(b, t, amp=1.0):
+    """A camera: two small clicks."""
+    for at, f in ((0, 2400), (.055, 1700)):
+        s, c = int((t + at) * R), Band()
+        for i in range(int(.03 * R)): b[s + i] += amp * math.exp(-i / R * 190) * (2.4 * c(random.uniform(-1, 1), f, 2) + .3 * math.sin(2 * math.pi * f * .6 * i / R))
+def mixed(b, make, *a): make(b, *a)
+
 CAST = {}
 def cast(kind, make, wet, **lines):
     """Each line is (length, [arguments for one sound after another])."""
@@ -181,6 +201,14 @@ cast("reading", grind, .1, hello=(.42, [(0, .38, [115, 90])]), ask=(.56, [(0, .2
 cast("photo", squeak, .14, hello=(.36, [(0, .13, [640, 900]), (.17, .17, [940, 680])]), ask=(.42, [(0, .38, [620, 580, 1120])]),
      giggle=(.54, [(0, .09, [740, 930]), (.11, .08, [920, 760], .8), (.21, .09, [790, 990]), (.32, .08, [980, 810], .8), (.42, .1, [840, 1100])]),
      yelp=(.36, [(0, .34, [720, 1450, 1250], 1, .6)]), sleepy=(1, [(0, .42, [560, 630], .7), (.5, .46, [610, 440], .55)]))
+
+# Said as a task is finished, in time with Act.steps in Acts.swift.
+cast("water", mixed, .16, cheer=(1.15, [(bubble, 0, 340, .8, .12, .5), (bubble, .2, 420, 3.2, .2, .7), (splash, .6, .42, .9), (bubble, .72, 620, 1.9, .07, .6), (bubble, .84, 860, 1.9, .06, .5), (bubble, .98, 740, 2, .07, .35)]))
+cast("main", mixed, .12, cheer=(1.4, [(knock, .17, 400, .8), (knock, .54, 450, .85), (knock, .91, 505, .9), (knock, 1.05, 680, 1, 16), (knock, 1.05, 1010, .5, 18)]))
+cast("outdoor", mixed, .2, cheer=(1.15, [(whistle, .11 * i, .07, [2300 + 120 * i, 2900 + 120 * i], .55 + .04 * i) for i in range(7)] + [(whistle, .8, .3, [3000, 4200, 3700], 1, (22, .02))]))
+cast("diet", mixed, .1, cheer=(1.1, [(mwop, 0, .14, [170, 190], [0, .4, .1], .6), (mwop, .2, .46, [210, 380, 400], [.1, .8, 1], 1, 1), (mwop, .74, .24, [330, 270], [.3, 1, .1], .9)]))
+cast("reading", mixed, .1, cheer=(1.05, [(grind, .12, .4, [85, 150], .45, 40), (thud, .6, 1.6), (grind, .68, .22, [110, 80], .35, 110)]))
+cast("photo", mixed, .14, cheer=(.9, [(squeak, .04, .2, [620, 1000], .8), (shutter, .4, 1.2), (squeak, .58, .1, [860, 1060], .55), (squeak, .7, .14, [1000, 1240], .6)]))
 
 if __name__ == "__main__":
     with Pool(4) as pool:

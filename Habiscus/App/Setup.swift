@@ -32,6 +32,8 @@ struct OnboardingView: View {
         return .hello
     }
 
+    @State private var typed = false
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -40,7 +42,7 @@ struct OnboardingView: View {
                     Form {
                         if step == .hello {
                             Section {
-                                Text(step.title).crayon(.largeTitle).accessibilityAddTraits(.isHeader)
+                                TypedTitle(text: step.title, typed: $typed)
                                 .foregroundStyle(Palette.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                             }
                             .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
@@ -72,7 +74,7 @@ struct OnboardingView: View {
 
     private func go(_ n: Int) {
         guard let s = Step(rawValue: n) else { return }
-        Feedback.play(.tap)
+        Feedback.play(n < step.rawValue ? .back : .tap)
         withAnimation(.smooth(duration: 0.45)) { step = s }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
@@ -81,7 +83,7 @@ struct OnboardingView: View {
         VStack(spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(Step.allCases, id: \.self) { s in
-                    Capsule().fill(s == step ? Palette.moss : Palette.soft.opacity(0.45)).frame(width: s == step ? 22 : 8, height: 8)
+                    Capsule().fill(s == step ? Palette.moss : Palette.soft.opacity(0.75)).frame(width: s == step ? 22 : 8, height: 8)
                 }
             }
             .accessibilityElement().accessibilityLabel("Step \(step.rawValue + 1) of \(Step.allCases.count)")
@@ -157,6 +159,48 @@ struct OnboardingView: View {
     }
 }
 
+/// The app's name, typed in letter by letter, each one landing with a bounce. It only types the first time.
+private struct TypedTitle: View {
+    var text: String
+    @Binding var typed: Bool
+    @State private var clock = 0.0
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        let end = Double(text.count) * BouncingLetters.gap + 1.1
+        Text(text).crayon(.largeTitle).accessibilityAddTraits(.isHeader)
+            .textRenderer(BouncingLetters(clock: typed || still ? end : clock)).opacity(still && !typed ? 0 : 1)
+            .task {
+                guard !typed else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                if still { withAnimation(.easeOut(duration: 0.3)) { typed = true }; return }
+                withAnimation(.linear(duration: end)) { clock = end } completion: { typed = true }
+            }
+    }
+}
+
+private struct BouncingLetters: TextRenderer {
+    static let gap = 0.095
+    /// Seconds since the first letter.
+    var clock: Double
+    var animatableData: Double { get { clock } set { clock = newValue } }
+    var displayPadding: EdgeInsets { .init(top: 24, leading: 0, bottom: 12, trailing: 0) }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for (n, letter) in layout.flatMap({ $0 }).flatMap({ $0 }).enumerated() {
+            let t = clock - Double(n) * Self.gap
+            guard t > 0 else { continue }
+            let swing = exp(-6.5 * t) * cos(15 * t) // 1 at first, then swings past 0 and settles
+            let box = letter.typographicBounds.rect
+            var c = context
+            c.opacity = min(1, t / 0.07)
+            c.translateBy(x: box.midX, y: box.maxY - 18 * swing)
+            c.scaleBy(x: 1 - 0.45 * swing, y: 1 - 0.6 * swing)
+            c.translateBy(x: -box.midX, y: -box.maxY)
+            c.draw(letter)
+        }
+    }
+}
+
 /// The hill across the top of every setup page, with the page's title on it. All six creatures live here, and each page calls for some of them.
 private struct SetupHill: View {
     var step: OnboardingView.Step
@@ -164,6 +208,7 @@ private struct SetupHill: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var awake = 0
     @State private var hops = 0
+    @State private var cues: [TaskKind: Act] = [:]
 
     /// Where the feet are, as a share of the hill, and how big the creature is, as a share of its width.
     private struct Spot { var x: Double, y: Double, size: Double }
@@ -200,10 +245,10 @@ private struct SetupHill: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
-                Hill().offset(y: big ? 0 : -18).frame(width: w, height: h, alignment: .top).clipped()
+                Hill().offset(y: big ? (height - 410) * 0.65 : -18).frame(width: w, height: h, alignment: .top).clipped()
                 ForEach(Array(TaskKind.allCases.enumerated()), id: \.element) { n, t in
                     let s = spot(t), size = w * s.size
-                    PlayfulCritter(kind: t, awake: awake > n || !big, size: size, nudge: hops, onHill: true, grass: false)
+                    PlayfulCritter(kind: t, awake: awake > n || !big, size: size, nudge: hops, onHill: true, grass: false, cue: cues[t])
                         .position(x: w * s.x, y: h * s.y - size * (Critter.feet - 0.5))
                         .animation(still ? .smooth(duration: 0.4) : .spring(duration: 0.6, bounce: 0.28).delay(Double(n) * 0.04), value: step)
                         .zIndex(s.y)
@@ -225,5 +270,6 @@ private struct SetupHill: View {
             while awake < TaskKind.allCases.count { withAnimation(.smooth) { awake += 1 }; try? await Task.sleep(for: .milliseconds(170)) }
         }
         .onChange(of: step) { if !still { hops += 1 } }
+        .idles(TaskKind.allCases.filter { (0...1).contains(spot($0).x) }.sorted { spot($0).x < spot($1).x }.map { ($0, awake > TaskKind.allCases.firstIndex(of: $0)! || !big) }, cues: $cues)
     }
 }

@@ -33,6 +33,17 @@ struct Critter: View {
     var held = false
     /// Out of the ground. Turning it on with an animation makes the creature grow from its feet.
     var up = true
+    /// What it is doing of its own accord, and how big it is drawn.
+    var act: Act?
+    var size = 100.0
+    /// Hops when its task is finished. Off for a creature that does something of its own instead.
+    var hopsAwake = true
+    /// How far it is looking up, and how far down in the grass it is hiding, from 0 to 1. Nil for one that never hides.
+    var gaze = 0.0
+    var duck: Double?
+    /// Asleep with its eyes open.
+    var peeping = false
+    @State private var blinking = false
     @Environment(\.daypart) private var daypart
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -67,13 +78,13 @@ struct Critter: View {
     }
 
     /// One layer of the picture: "-grass", "" for the creature, or "-front" for the blades in front of its feet.
-    private func layer(_ part: String) -> some View {
+    private func layer(_ part: String, awake: Bool) -> some View {
         Image("\(kind.rawValue)-\(awake ? "awake" : "asleep")\(part)\(onHill ? daypart.suffix : "")").resizable().scaledToFit()
     }
 
     var body: some View {
         ZStack {
-            if grass { layer("-grass").opacity(up ? 1 : 0).transition(.opacity) }
+            if grass { layer("-grass", awake: awake).opacity(up ? 1 : 0).transition(.opacity) }
             if shaded {
                 GeometryReader { g in
                     Ellipse().fill(.black.opacity(0.5)).frame(width: g.size.width * 0.46, height: g.size.width * 0.1).blur(radius: g.size.width * 0.03).position(x: g.size.width / 2, y: g.size.height * (Self.feet + 0.005))
@@ -85,8 +96,15 @@ struct Critter: View {
                 .scaleEffect(x: held && !still ? 0.95 : 1, y: held && !still ? 1.07 : 1, anchor: .bottom)
                 .rotationEffect(.degrees(still ? 0 : pull.width * 0.14), anchor: .top)
                 .offset(pull)
+                .offset(y: (duck ?? 0) * size * 0.8)
+                .mask { // the ground it hides behind
+                    GeometryReader { g in
+                        let far = 600.0, floor = duck == nil || pull != .zero ? far : g.size.height * 0.88
+                        Rectangle().frame(width: g.size.width + 2 * far, height: far + floor).offset(x: -far, y: -far)
+                    }
+                }
                 .zIndex(pull.height > 0 ? 2 : 0) // carried toward you, it passes in front of the grass
-            if grass { layer("-front").opacity(up ? 1 : 0).allowsHitTesting(false).zIndex(1).transition(.opacity) }
+            if grass { layer("-front", awake: awake).opacity(up ? 1 : 0).allowsHitTesting(false).zIndex(1).transition(.opacity) }
         }
         .accessibilityHidden(true)
     }
@@ -97,7 +115,7 @@ struct Critter: View {
                 .phaseAnimator([false, true]) { v, full in
                     v.scaleEffect(x: full ? 0.99 : 1, y: full ? 1.025 : 1, anchor: .init(x: 0.5, y: Self.feet))
                 } animation: { _ in .easeInOut(duration: awake ? 1.1 : 2.2) }
-                .keyframeAnimator(initialValue: Pose(), trigger: [nudge, awake ? 1 : 0]) { v, p in
+                .keyframeAnimator(initialValue: Pose(), trigger: [nudge, awake && hopsAwake ? 1 : 0]) { v, p in
                     v.scaleEffect(x: 1 + p.squash, y: 1 - p.squash, anchor: .init(x: 0.5, y: Self.feet))
                         .rotationEffect(.degrees(p.lean), anchor: .init(x: 0.5, y: Self.feet)).offset(y: p.y)
                 } keyframes: { _ in
@@ -120,11 +138,28 @@ struct Critter: View {
                         SpringKeyframe(0, duration: 0.35, spring: .bouncy)
                     }
                 }
+                .performs(act, as: kind, size: size)
+                .scaleEffect(x: 1 - gaze * 0.03, y: 1 + gaze * 0.08, anchor: .init(x: 0.5, y: Self.feet))
+                .rotation3DEffect(.degrees(gaze * 24), axis: (1, 0, 0), anchor: .init(x: 0.5, y: Self.feet), perspective: 0.4)
+                .task(id: act) {
+                    blinking = false
+                    guard let b = act?.blink else { return }
+                    if b.after > 0 { try? await Task.sleep(for: .seconds(b.after)) }
+                    guard !Task.isCancelled else { return }
+                    blinking = true
+                    try? await Task.sleep(for: .seconds(b.lasting))
+                    if !Task.isCancelled { blinking = false }
+                }
         } else { picture }
     }
 
     /// The pictures come from tools/render_art.swift, with one version for each time of day.
-    private var picture: some View { layer("") }
+    @ViewBuilder private var picture: some View {
+        let open = peeping || awake != blinking
+        if lively { // both at once, so eyes open and close in an instant instead of fading with the breathing
+            ZStack { layer("", awake: false).opacity(open ? 0 : 1); layer("", awake: true).opacity(open ? 1 : 0) }.animation(nil, value: open)
+        } else { layer("", awake: open) }
+    }
 }
 
 /// A creature you can play with. Tap it and it reacts and says something. Hold it to pick it up and drag it about.
@@ -137,15 +172,37 @@ struct PlayfulCritter: View {
     var grass = true
     /// Its turn to sprout when the screen first opens. Nil means it is already there.
     var sprout: Int?
+    /// Something for it to do now.
+    var cue: Act?
+    /// Has its own way of waking up when its task is finished, saved until you can see it.
+    var performs = false
+    var gaze = 0.0
+    var duck: Double?
+    var peeping = false
+    var onFinish: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var hops = 0
+    /// The act it is on, and until when it can't be interrupted.
+    @State private var act: Act?
+    @State private var busy = Date.distantPast
+    /// Whether it has been seen waking up.
+    @State private var shown: Bool?
+    @State private var burst: Date?
+    @State private var inView = true
+    /// Finished tasks that have had their moment, so it isn't repeated on the next tab.
+    private static var cheered: Set<TaskKind> = []
     @State private var up = false
     @State private var pull = CGSize.zero
     @State private var held = false
     @State private var dropped = Date.distantPast
 
     var body: some View {
-        Critter(kind: kind, awake: awake, lively: true, nudge: hops + nudge, onHill: onHill, grass: grass, shaded: onHill && !grass, pull: pull, held: held, up: up || sprout == nil)
+        Critter(kind: kind, awake: performs ? shown ?? awake : awake, lively: true, nudge: hops + nudge, onHill: onHill, grass: grass, shaded: onHill && !grass, pull: pull, held: held, up: up || sprout == nil,
+                act: act, size: size, hopsAwake: !performs, gaze: still || held ? 0 : gaze, duck: still ? duck.map { _ in 0 } : duck, peeping: peeping)
+            .overlay { if let burst { Burst(kind: kind, size: size, began: burst) } }
+            .onGeometryChange(for: Bool.self) { $0.frame(in: .global).midY > 70 } action: { inView = $0 }
+            .onChange(of: cue) { if let cue, !held, Date() > busy { act = cue } }
+            .task(id: awake) { await wake() }
             .onAppear { if let sprout, !up { withAnimation(.spring(duration: 0.55, bounce: 0.4).delay(0.1 + Double(sprout) * 0.06)) { up = true } } }
             .frame(width: size, height: size)
             .contentShape(.rect.inset(by: size * 0.14))
@@ -162,6 +219,29 @@ struct PlayfulCritter: View {
                 hops += 1
                 Feedback.land(kind)
             })
+    }
+
+    /// Waits until the creature can be seen, then plays its moment.
+    private func wake() async {
+        guard performs else { return }
+        if !awake { Self.cheered.remove(kind) }
+        guard let was = shown, was != awake else { shown = awake; return }
+        guard awake else { withAnimation(.smooth) { shown = false }; return }
+        repeat {
+            await clearView()
+            try? await Task.sleep(for: .milliseconds(inView ? 350 : 120))
+            if Task.isCancelled { return }
+        } while !inView
+        withAnimation(.spring(duration: 0.55, bounce: 0.45)) { shown = true }
+        guard Self.cheered.insert(kind).inserted else { hops += 1; return }
+        Feedback.voice(kind, .cheer)
+        guard !still else { return }
+        busy = Date() + 1.6
+        act = Act(.finish)
+        onFinish()
+        let now = Date()
+        burst = now
+        Task { try? await Task.sleep(for: .seconds(Burst.length + Act.beat(kind))); if burst == now { burst = nil } }
     }
 
     func poke() {
@@ -204,6 +284,7 @@ struct HillHeader<Extra: View>: View {
     var title: String
     var cast: [Actor]
     @ViewBuilder var extra: Extra
+    @State private var cues: [TaskKind: Act] = [:]
 
     private let height = 168.0, ground = 142.0
 
@@ -215,7 +296,7 @@ struct HillHeader<Extra: View>: View {
             .overlay(alignment: .topTrailing) {
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(cast) { a in
-                        PlayfulCritter(kind: a.kind, awake: a.awake, size: a.size, onHill: true, sprout: cast.firstIndex { $0.kind == a.kind })
+                        PlayfulCritter(kind: a.kind, awake: a.awake, size: a.size, onHill: true, sprout: cast.firstIndex { $0.kind == a.kind }, cue: cues[a.kind], performs: true)
                             .alignmentGuide(.bottom) { $0.height * Critter.feet }
                             .padding(.horizontal, -a.size * 0.14)
                     }
@@ -231,6 +312,7 @@ struct HillHeader<Extra: View>: View {
                 .frame(height: 44).padding(.top, 66).padding(.horizontal, 20)
             }
             .animation(.snappy, value: cast.map(\.size))
+            .idles(cast.map { ($0.kind, $0.awake) }, cues: $cues)
     }
 }
 extension HillHeader where Extra == EmptyView {

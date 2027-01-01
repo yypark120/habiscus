@@ -15,23 +15,49 @@ extension Daypart {
 /// The hillside at the top of Today. Creatures sleep in the moss until their task is done.
 struct HabiscusScene: View {
     var log: DayLog
+    var peek: Peek
     @Environment(\.daypart) private var daypart
     @Environment(\.accessibilityReduceMotion) private var still
+    @State private var cues: [TaskKind: Act] = [:]
 
     var body: some View {
         GeometryReader { g in
-            let w = g.size.width, h = g.size.height
+            let w = g.size.width, h = g.size.height, cast = TaskKind.allCases.filter(log.goals.tasks.contains)
             ZStack {
-                Hill().offset(y: -40).frame(width: w, height: h, alignment: .top).clipped()
+                StretchyHill(peek: peek).frame(width: w, height: h, alignment: .top)
                 if daypart == .night { Fireflies(still: still) }
-                ForEach(TaskKind.allCases.filter(log.goals.tasks.contains)) { t in
+                ForEach(cast) { t in
                     let n = TaskKind.allCases.firstIndex(of: t)!, size = w * 0.215
-                    CritterSpot(kind: t, awake: log.isDone(t), size: size, place: n)
+                    CritterSpot(kind: t, awake: log.isDone(t), size: size, place: n, peek: peek, cue: cues[t]) { if t == .reading { shake(cast, from: t) } }
                         .position(x: w * (0.13 + Double(n) * 0.148), y: h * (n % 2 == 0 ? 0.80 : 0.875) - size * (Critter.feet - 0.5))
                 }
                 PageEdge().position(x: w / 2, y: h - PageEdge.height / 2)
             }
-            .clipped()
+            .clipShape(OpenTop())
+            .idles(cast.map { ($0, log.isDone($0)) }, cues: $cues)
+        }
+    }
+
+    /// Everyone else feels the rock land, the nearest first.
+    private func shake(_ cast: [TaskKind], from rock: TaskKind) {
+        let here = cast.firstIndex(of: rock) ?? 0
+        for (i, t) in cast.enumerated() where t != rock {
+            Task { try? await Task.sleep(for: .seconds(Act.beat(rock) + 0.05 * Double(abs(i - here)))); cues[t] = Act(.jolt) }
+        }
+    }
+}
+
+/// Cuts off everything but what's above, which shows when the page is pulled down.
+private struct OpenTop: Shape {
+    func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX, y: r.minY - 600, width: r.width, height: r.height + 600)) }
+}
+/// The hill grows to fill the gap when the page is pulled down. It grows from the creatures' feet, so they stay put.
+private struct StretchyHill: View {
+    var peek: Peek
+    var body: some View {
+        GeometryReader { g in
+            Hill().offset(y: -40).frame(width: g.size.width, height: g.size.height, alignment: .top)
+                .scaleEffect(1 + max(0, peek.pull - 36) / (g.size.height * 0.84), anchor: .init(x: 0.5, y: 0.84))
         }
     }
 }
@@ -41,18 +67,41 @@ private struct CritterSpot: View {
     var awake: Bool
     var size: Double
     var place: Int
+    var peek: Peek
+    var cue: Act?
+    var onFinish: () -> Void
+    @State private var duck = 0.0
+    @State private var peeping = false
     @Environment(Store.self) private var store
     @State private var hops = 0
 
     var body: some View {
-        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place)
-        .animation(.spring(duration: 0.55, bounce: 0.45), value: awake)
+        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place, cue: cue, performs: true, gaze: awake ? min(1, peek.pull / 64) : 0, duck: duck, peeping: peeping, onFinish: onFinish)
+        .task(id: peek.hiding) { await hide(peek.hiding) }
         // A full day sets them all hopping, one after another.
-        .onChange(of: store.blooms) { Task { try? await Task.sleep(for: .milliseconds(450 + place * 110)); hops += 1 } }
+        .onChange(of: store.blooms) { Task { await clearView(); try? await Task.sleep(for: .milliseconds(1900 + place * 110)); hops += 1 } }
         .accessibilityElement()
         .accessibilityLabel("\(kind.label), \(awake ? "done" : "not done yet")")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { Feedback.voice(kind, awake ? .hello : .sleepy); hops += 1 }
+    }
+
+    /// Those awake duck into the grass, and after a moment some of them look out. Those asleep open their eyes.
+    private func hide(_ hiding: Bool) async {
+        guard hiding || duck > 0 || peeping else { return }
+        try? await Task.sleep(for: .milliseconds((place * 5 % 6) * 45))
+        if Task.isCancelled { return }
+        guard awake else { peeping = hiding; return }
+        peeping = false
+        withAnimation(hiding ? .spring(duration: 0.28, bounce: 0.1) : .spring(duration: 0.5, bounce: 0.5)) { duck = hiding ? 1 : 0 }
+        guard hiding else { if place == giggler { Feedback.voice(kind, .giggle) }; return }
+        try? await Task.sleep(for: .milliseconds(650 + place * 130))
+        if !Task.isCancelled { withAnimation(.smooth(duration: 0.4)) { duck = 0.3 } }
+    }
+    /// One of those awake gives the game away, a different one each minute.
+    private var giggler: Int? {
+        let log = store.log(store.today), up = TaskKind.allCases.indices.filter { log.goals.tasks.contains(TaskKind.allCases[$0]) && log.isDone(TaskKind.allCases[$0]) }
+        return up.isEmpty ? nil : up[Int(Date().timeIntervalSince1970 / 60) % up.count]
     }
 }
 
@@ -101,7 +150,7 @@ struct Celebration: View {
             }
         }
         .allowsHitTesting(false).accessibilityHidden(true)
-        .onChange(of: trigger) { began = Date() }
+        .onChange(of: trigger) { Task { await clearView(); began = Date() } }
         .task(id: began) {
             guard began != nil else { return }
             try? await Task.sleep(for: .seconds(4))

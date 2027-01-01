@@ -38,7 +38,7 @@ struct SettingsView: View {
                 }
                 Section {
                     Button("Go through setup again") { Feedback.play(.tap); setUpAgain() }
-                    Button("Reset", role: .destructive) { Feedback.play(.tap); resetting = true }
+                    Button("Reset", role: .destructive) { Feedback.play(.tap); resetting = true }.foregroundStyle(Palette.red)
                         .confirmationDialog("Reset Habiscus?", isPresented: $resetting, titleVisibility: .visible) {
                             Button("Reset settings", role: .destructive) { store.resetSettings(); setUpAgain() }
                             Button("Erase everything", role: .destructive) { erasing = true }

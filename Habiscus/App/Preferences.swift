@@ -53,31 +53,39 @@ struct WeightField: View {
 struct TodayCardsForm: View {
     @Environment(Store.self) private var store
     var body: some View {
-        let s = store.settings, hidden = TodayCard.allCases.filter { !s.isShown($0) }
+        let s = store.settings
         List {
             Section {
-                ForEach(s.shownCards) { c in
-                    let fixed = c.tasks.contains(where: s.goals.tasks.contains)
-                    HStack {
-                        Text(c.label)
-                        Spacer()
-                        if fixed { Text("Needed").font(.subheadline).foregroundStyle(Palette.soft) }
-                        else { Button("Hide") { Feedback.play(.rustle); withAnimation { store.updateSettings { $0.cards.removeAll { $0 == c } } } }.buttonStyle(.borderless) }
-                    }
-                }
-                .onMove { from, to in store.updateSettings { var c = $0.shownCards; c.move(fromOffsets: from, toOffset: to); $0.cards = c } }
-            } footer: { Text("To hide a needed card, turn its task off in Daily goals.") }
-            if !hidden.isEmpty {
-                Section("Hidden") {
-                    ForEach(hidden) { c in
-                        HStack { Text(c.label); Spacer(); Button("Show") { Feedback.play(.rustle); withAnimation { store.updateSettings { $0.cards = $0.shownCards + [c] } } }.buttonStyle(.borderless) }
-                    }
-                }
+                ForEach(s.shownCards) { c in row(c.label, needed: s.isNeeded(c)) { $0.hide(c) } }
+                    .onMove { from, to in store.updateSettings { var c = $0.shownCards; c.move(fromOffsets: from, toOffset: to); $0.cards = c } }
+                ForEach(TodayCard.allCases.filter { !s.isShown($0) }) { c in hidden(c.label) { $0.show(c) } }
+            } header: { Text("Cards") }
+            if s.isShown(.tools) {
+                Section {
+                    ForEach(s.shownTools) { t in row(t.label, needed: s.isNeeded(t)) { $0.hide(t) } }
+                        .onMove { from, to in store.updateSettings { var t = $0.shownTools; t.move(fromOffsets: from, toOffset: to); $0.tools = t } }
+                    ForEach(QuickTool.allCases.filter { !s.shownTools.contains($0) }) { t in hidden(t.label) { $0.show(t) } }
+                } header: { Text("Quick tools") } footer: { Text("To hide something needed, turn its task off in Daily goals.") }
             }
-            Section { Toggle("Add an outfit photo", isOn: store.bind(\.outfitPhotos)) }
         }
         .environment(\.editMode, .constant(.active))
         .formPage().snug().navigationTitle("Cards on Today").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ label: String, needed: Bool, hide: @escaping (inout AppSettings) -> Void) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            if needed { Text("Needed").font(.subheadline).foregroundStyle(Palette.soft) } else { button("Hide", label, hide) }
+        }
+    }
+
+    private func hidden(_ label: String, show: @escaping (inout AppSettings) -> Void) -> some View {
+        HStack { Text(label).foregroundStyle(Palette.soft); Spacer(); button("Show", label, show) }
+    }
+
+    private func button(_ verb: String, _ label: String, _ change: @escaping (inout AppSettings) -> Void) -> some View {
+        Button(verb) { Feedback.play(.rustle); withAnimation { store.updateSettings { change(&$0) } } }.buttonStyle(.borderless).accessibilityLabel("\(verb) \(label)")
     }
 }
 

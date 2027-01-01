@@ -282,7 +282,7 @@ struct HabitEditor: View {
                 } footer: {
                     Text(!h.canBeRequired ? "Weekly habits have no set day, so they can't decide whether a day is full." : store.settings.missRule == .restart ? "When on, missing it sends you back to day 1." : "When on, a day without it counts as missed.")
                 }
-                if existing { Section { Button("Delete habit", role: .destructive) { deleting = true } } }
+                if existing { Section { Button("Delete habit", role: .destructive) { Feedback.play(.tap); deleting = true }.foregroundStyle(Palette.red) } }
             }
             .formPage()
             .navigationTitle(existing ? "Edit habit" : "New habit").navigationBarTitleDisplayMode(.inline)

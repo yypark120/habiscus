@@ -50,12 +50,31 @@ enum Demo {
 
     private static func show(_ s: Store) {
         Feedback.haptics = false
+        if value("-finish") != nil { Task { await finish(s) } }
         if let c = value("-case") { s.updateSettings { change(&$0, c) } }
         if let t = value("-tab").flatMap(Router.Tab.init) { Router.shared.tab = t }
         if value("-sheet") == "meal" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .meal(s.today) } }
         if value("-sheet") == "habits" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .habits } }
         if value("-to") == "habits" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.openHabits() } }
         if let k = value("-open").flatMap(Reminder.Kind.init) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.open(k) } }
+    }
+
+    /// Finishes one task after another, to watch what each creature does: `-blank 1 -finish 1`.
+    private static func finish(_ s: Store) async {
+        let g = s.settings.goals, pic = s.storeImage(picture(0, "photo-awake"), prefix: s.today)
+        for t in TaskKind.allCases {
+            try? await Task.sleep(for: .seconds(3))
+            s.update(s.today) { d in
+                switch t {
+                case .water: d.water = [.init(oz: g.waterOz)]
+                case .main: d.main.minutes = g.length(.main)
+                case .outdoor: d.outdoor.minutes = g.length(.outdoor)
+                case .diet: d.dietKept = true
+                case .reading: d.reading = [.init(bookID: UUID(), pages: g.readGoal)]
+                case .photo: d.progressPhoto = pic
+                }
+            }
+        }
     }
 
     /// Settings other people might choose: `-case keto`.
@@ -65,7 +84,7 @@ enum Demo {
         case "kosher": s.food.diets = [.kosher, .nutFree]
         case "vegan": s.food.diets = [.vegan]; s.food.eats = ["Lunch", "Dinner"]
         case "gain": s.food.deficit = -300; s.goalWeight = 140
-        case "plain": s.food.track = []; s.food.menus = false; s.cards = [.mood, .water, .workouts, .reading, .photos, .food]; s.outfitPhotos = false
+        case "plain": s.food.track = []; s.food.menus = false; s.cards = [.mood, .water, .workouts, .tools, .food]; s.tools = [.reading, .photo]; s.outfitPhotos = false
         case "metric": s.bodyUnit = .kg; s.goalWeight = 121; s.goals.readMinutes = 20; s.goals.outdoorMinutes = 30; s.outdoorKind = .walk; s.moodNames = [Mood.allCases[0].rawValue: "Sunny"]; s.bookGoal = 3
         default: break
         }

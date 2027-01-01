@@ -116,6 +116,27 @@ final class ChoiceTests: XCTestCase {
         var s = AppSettings(); s.cards = [.mood]; s.goals.tasks = [.water]
         XCTAssertEqual(s.shownCards, [.mood, .water])
     }
+    /// Photos, reading and weight were cards before they were icons in Quick tools.
+    func testOldCardsFoldIntoQuickTools() throws {
+        func open(_ cards: String) throws -> AppSettings { try Tolerant.decode(Data("{\"outfitPhotos\":true,\"cards\":[\(cards)]}".utf8), over: AppSettings()) }
+        let standard = try open(#""water","workouts","food","photos","reading","habits","mood","weight""#)
+        XCTAssertEqual(standard.shownCards, [.tools, .water, .workouts, .food, .habits, .mood]); XCTAssertEqual(standard.shownTools, [.photo, .outfit, .reading, .weight])
+        let own = try open(#""mood","reading","water","photos","food","workouts""#)
+        XCTAssertEqual(own.shownCards, [.mood, .tools, .water, .food, .workouts]); XCTAssertEqual(own.shownTools, [.reading, .photo, .outfit])
+        XCTAssertFalse(own.isShown(QuickTool.weight)); XCTAssertEqual(try Tolerant.decode(Tolerant.encode(own), over: AppSettings()), own)
+        XCTAssertEqual(try open(#""mood""#).shownTools, [.photo, .reading], "needed by their tasks")
+    }
+    func testQuickToolsHideAndShow() {
+        var s = AppSettings(); s.goals.tasks = [.water]
+        XCTAssertEqual(s.shownTools, [.photo, .reading, .weight])
+        for t in s.shownTools { s.hide(t) }
+        XCTAssertFalse(s.shownCards.contains(.tools)); XCTAssertFalse(s.isShown(QuickTool.weight))
+        s.show(TodayCard.tools); XCTAssertEqual(s.shownCards.last, .tools); XCTAssertEqual(s.shownTools, [.photo, .reading, .weight])
+        s.show(QuickTool.outfit); XCTAssertTrue(s.outfitPhotos); XCTAssertEqual(s.shownTools.last, .outfit)
+        s.hide(QuickTool.outfit); XCTAssertFalse(s.outfitPhotos)
+        s.hide(TodayCard.tools); XCTAssertFalse(s.isShown(QuickTool.weight))
+        s.goals.tasks = [.reading]; XCTAssertTrue(s.shownCards.contains(.tools))
+    }
     /// A settings file from before these choices existed keeps what it had and gets the defaults for the rest.
     func testOldSettingsStillOpen() throws {
         let old = #"{"onboarded":true,"followsSun":false,"morningRun":false,"food":{"deficit":500,"carbShare":0.25,"hall":"bursley","activity":1.5,"avoid":["pork"],"skipSweets":false,"lessOil":true},"reminders":[{"kind":"weighIn","on":true,"times":[465]}]}"#

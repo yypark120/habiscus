@@ -24,11 +24,13 @@ struct Segments<Value: Hashable>: View {
 
     init(_ title: String, selection: Binding<Value>, _ choices: [(Value, String)]) { self.title = title; _selection = selection; self.choices = choices }
 
+    private func place(_ v: Value) -> Int { choices.firstIndex { $0.0 == v } ?? 0 }
+
     var body: some View {
         HStack(spacing: 2) {
             ForEach(choices, id: \.0) { value, label in
                 let on = value == selection
-                Button { if !on { withAnimation(still ? nil : .snappy(duration: 0.25)) { selection = value } } } label: {
+                Button { if !on { Feedback.play(place(value) < place(selection) ? .back : .tap); withAnimation(still ? nil : .snappy(duration: 0.25)) { selection = value } } } label: {
                     Text(label).font(.subheadline.weight(on ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(Palette.ink).frame(maxWidth: .infinity, minHeight: 36).padding(.horizontal, 4)
                         .background { if on { Capsule().fill(Palette.thumb).shadow(color: .black.opacity(0.12), radius: 2, y: 1).matchedGeometryEffect(id: "thumb", in: space) } }
@@ -97,7 +99,7 @@ private struct MoreBelow: ViewModifier {
                     Label("Scroll for more", systemImage: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.moss)
                         .padding(.horizontal, 14).padding(.vertical, 7).background(Palette.card, in: .capsule).shadow(color: .black.opacity(0.15), radius: 4, y: 1)
                         .frame(maxWidth: .infinity).padding(.top, 30).padding(.bottom, 4)
-                        .background(LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom))
+                        .background(LinearGradient(stops: [.init(color: Palette.page.opacity(0), location: 0), .init(color: Palette.page, location: 0.3)], startPoint: .top, endPoint: .bottom))
                         .allowsHitTesting(false).accessibilityHidden(true).transition(.opacity)
                 }
             }

@@ -50,7 +50,7 @@ private struct ReadableValue: LabeledContentStyle {
 extension View {
     /// A form on the app's own background.
     func formPage() -> some View {
-        scrollContentBackground(.hidden).background(Palette.page).labeledContentStyle(ReadableValue())
+        scrollContentBackground(.hidden).background(Palette.page).labeledContentStyle(ReadableValue()).pageSounds()
     }
 }
 
