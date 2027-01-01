@@ -11,24 +11,34 @@ extension UIColor {
     }
 }
 
-/// The crayon lettering, for titles only. Body text stays in the system font.
+/// The hand lettering, for titles only. Body text stays in the system font.
 enum Crayon {
-    static let name = "DarumadropOne-Regular"
+    static let name = "GrandstanderRoman-Black"
     /// Navigation bars are drawn by UIKit, so they are told separately.
     @MainActor static func dressBars() {
         func font(_ size: CGFloat, _ style: UIFont.TextStyle, max: CGFloat) -> UIFont { UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: name, size: size) ?? .preferredFont(forTextStyle: style), maximumPointSize: max) }
         UINavigationBar.appearance().titleTextAttributes = [.font: font(21, .headline, max: 27)]
         let inset = NSMutableParagraphStyle() // lines the title up with the text in the cards, not their outer edge
         inset.firstLineHeadIndent = 20; inset.headIndent = 20; inset.lineBreakMode = .byTruncatingTail
-        UINavigationBar.appearance().largeTitleTextAttributes = [.font: font(40, .largeTitle, max: 60), .paragraphStyle: inset]
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: font(42, .largeTitle, max: 62), .paragraphStyle: inset]
+    }
+}
+private struct Lettering: ViewModifier {
+    @ScaledMetric private var drop: CGFloat
+    let size: CGFloat, style: Font.TextStyle
+    /// The font has almost no space above its capitals, so each title is moved down a little.
+    init(_ style: Font.TextStyle) {
+        self.style = style
+        size = switch style { case .largeTitle: 45; case .title: 37; case .title2: 30; case .title3: 24; default: 21 }
+        _drop = ScaledMetric(wrappedValue: style == .largeTitle ? size * 0.26 : size * 0.1, relativeTo: style)
+    }
+    func body(content: Content) -> some View {
+        content.font(.custom(Crayon.name, size: size, relativeTo: style)).fontDesign(nil) // a font design would swap it for the system font
+            .padding(.top, drop)
     }
 }
 extension View {
-    /// Sized to look level with the system font, whose capitals are taller.
-    func crayon(_ style: Font.TextStyle) -> some View {
-        let size: CGFloat = switch style { case .largeTitle: 42; case .title: 33; case .title2: 27; case .title3: 24; default: 20 }
-        return font(.custom(Crayon.name, size: size, relativeTo: style)).fontDesign(nil) // a font design would swap it for the system font
-    }
+    func crayon(_ style: Font.TextStyle) -> some View { modifier(Lettering(style)) }
 }
 
 enum Palette {

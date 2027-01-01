@@ -69,4 +69,4 @@ This project is not affiliated with the University of Michigan, Michigan Dining 
 
 [MIT](LICENSE)
 
-The title font is [Darumadrop One](https://github.com/ManiackersDesign/darumadrop), under the [SIL Open Font License](Habiscus/Fonts/DarumadropOne-OFL.txt).
+The title font is [Grandstander](https://github.com/Etcetera-Type-Co/Grandstander), under the [SIL Open Font License](Habiscus/Fonts/Grandstander-OFL.txt).

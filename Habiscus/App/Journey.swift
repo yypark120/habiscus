@@ -11,7 +11,7 @@ struct JourneyView: View {
         switch router.journey {
         case .books: [.init(kind: .reading, awake: true)]
         case .lapse: [.init(kind: .photo, awake: true)]
-        default: [TaskKind.water, .outdoor, .diet].map { .init(kind: $0, awake: true, size: 88) }
+        default: [TaskKind.water, .outdoor, .diet].map { .init(kind: $0, awake: true, size: 76) }
         }
     }
 

@@ -29,8 +29,8 @@ struct OnboardingView: View {
             case .day: "Choose what to track."
             case .eat: "A daily estimate to eat by."
             case .food: "What to eat more or less of."
-            case .move: "Two workouts a day, with a timer."
-            case .journey: "Your 75 days, photos, weight and books."
+            case .move: "Two workouts a day."
+            case .journey: "Photos, weight and books."
             case .settings: "Change any of this later."
             }
         }
@@ -232,7 +232,7 @@ private struct SetupHill: View {
         .overlay(alignment: .topLeading) {
             if !big {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(step.title).crayon(.largeTitle).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+                    Text(step.title).crayon(.largeTitle).lineLimit(1).minimumScaleFactor(0.5).layoutPriority(1).accessibilityAddTraits(.isHeader)
                     Text(step.use).font(.subheadline.weight(.medium)).lineLimit(3).minimumScaleFactor(0.7)
                 }
                 .foregroundStyle(Palette.sky).dynamicTypeSize(...DynamicTypeSize.xxLarge)
