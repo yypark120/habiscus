@@ -55,6 +55,8 @@ struct HomeView: View {
 
     private var scene: some View {
         ZStack(alignment: .topLeading) {
+            // Clear and tinted Home Screens drop the background, so the hill is drawn as an outline there.
+            if !full { HillLines().mask { LinearGradient(stops: [.init(color: .black, location: 0.8), .init(color: family == .systemMedium ? .clear : .black, location: 1)], startPoint: .leading, endPoint: .trailing) } }
             GeometryReader { g in
                 let size = g.size.height * 0.62
                 Creature(name: now.creature, light: light, since: now.date, size: size)
@@ -123,6 +125,42 @@ struct HomeView: View {
                 }
         }
         .background(Palette.page)
+    }
+}
+
+/// The hill in a few thin lines: its ridge, one fold in front, and some tufts of grass.
+struct HillLines: View {
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                // The ridge follows the one in the picture.
+                curve([(0, 0.66), (0.2, 0.645), (0.4, 0.6), (0.55, 0.57), (0.7, 0.56), (0.85, 0.58), (1, 0.6)], w, h).opacity(0.7)
+                curve([(0, 0.87), (0.15, 0.83), (0.32, 0.82), (0.5, 0.86), (0.7, 0.93), (1, 0.96)], w, h).opacity(0.35)
+                ForEach([(0.12, 0.77), (0.36, 0.74), (0.22, 0.94), (0.92, 0.77)], id: \.0) { x, y in
+                    Path { p in
+                        let c = CGPoint(x: w * x, y: h * y)
+                        // Separate blades, each leaning its own way. Joined at the foot, they look like an arrow.
+                        for (foot, lean, tall) in [(-3.5, -3.0, 6.0), (-0.5, -0.5, 10.0), (2.5, 3.5, 8.0)] {
+                            p.move(to: .init(x: c.x + foot, y: c.y)); p.addQuadCurve(to: .init(x: c.x + foot + lean, y: c.y - tall), control: .init(x: c.x + foot, y: c.y - tall * 0.6))
+                        }
+                    }
+                    .stroke(style: .init(lineWidth: 1.5, lineCap: .round)).opacity(0.5)
+                }
+            }
+            .foregroundStyle(.primary)
+        }
+        .accessibilityHidden(true)
+    }
+    /// A smooth line through points given as shares of the width and height.
+    private func curve(_ points: [(Double, Double)], _ w: Double, _ h: Double) -> some View {
+        Path { p in
+            let a = points.map { CGPoint(x: $0.0 * w, y: $0.1 * h) }
+            p.move(to: a[0])
+            for (one, two) in zip(a.dropFirst(), a.dropFirst(2)) { p.addQuadCurve(to: .init(x: (one.x + two.x) / 2, y: (one.y + two.y) / 2), control: one) }
+            p.addLine(to: a[a.count - 1])
+        }
+        .stroke(style: .init(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 }
 
