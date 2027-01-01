@@ -63,7 +63,7 @@ final class Store {
         let files = (try? FileManager.default.contentsOfDirectory(at: daysDir, includingPropertiesForKeys: nil)) ?? []
         for f in files where f.pathExtension == "json" {
             let key = f.deletingPathExtension().lastPathComponent
-            if let d = read(f, over: DayLog(key: key, goals: settings.goals)) { days[key] = d }
+            if let d = read(f, over: DayLog(key: key, goals: Goals())) { days[key] = d }
         }
     }
 
@@ -147,6 +147,8 @@ final class Store {
     private func applyFeedback() {
         Feedback.sounds = settings.sounds
         Feedback.haptics = settings.haptics
+        Feedback.voices = settings.voices
+        Feedback.volume = Float(settings.volume)
     }
 
     // MARK: The day
@@ -173,6 +175,14 @@ final class Store {
     }
     var targets: Targets { Targets(weightLb: planWeight, heightIn: settings.heightIn, plan: settings.food) }
 
+    /// "520 of 2,100 cal", one per number being tracked. "At least" when some food was logged without that number.
+    func progress(_ n: Nutrient, _ log: DayLog) -> String {
+        let plan = settings.food, net = n == .carbs && plan.netCarbs
+        let now = net ? max(0, log.total(.carbs) - log.total(.fiber)) : log.total(n)
+        let some = [.sugar, .sodium].contains(n) && log.isPartial(n) ? "at least " : ""
+        return some + "\(Int(now).formatted())" + (targets.amount(n).map { " of \($0.formatted())" } ?? "") + " \(n.unit)"
+    }
+
     // MARK: Workouts
 
     private func past(_ path: KeyPath<DayLog, Session>, before key: String) -> [WorkoutPicker.Past] {
@@ -184,8 +194,9 @@ final class Store {
 
     func makePlan(_ task: TaskKind, key: String, variant: Int) -> WorkoutPlan {
         if task == .outdoor {
-            if settings.morningRun && variant == 0 { return WorkoutPicker.run }
-            return WorkoutPicker.outdoor(history: past(\.outdoor, before: key), mainHistory: past(\.main, before: key), variant: variant - (settings.morningRun ? 1 : 0))
+            let start = settings.outdoorStart
+            if let start, variant == 0 { return start }
+            return WorkoutPicker.fit(WorkoutPicker.outdoor(history: past(\.outdoor, before: key), mainHistory: past(\.main, before: key), variant: variant - (start == nil ? 0 : 1)), to: settings.goals.length(.outdoor))
         }
         let history = past(\.main, before: key), usable = settings.routines.filter { !$0.text.isEmpty }
         let mine: Routine? = switch settings.mainPlan {
@@ -194,7 +205,7 @@ final class Store {
         case .week: usable.first { $0.id == settings.schedule[Day.weekday(key) - 1] }
         }
         if let mine, variant == 0 { return WorkoutPicker.parse(mine) }
-        return WorkoutPicker.main(history: history, variant: variant - (mine == nil ? 0 : 1), equipment: settings.equipment, easyFirst: settings.mainPlan != .pick)
+        return WorkoutPicker.main(history: history, variant: variant - (mine == nil ? 0 : 1), equipment: settings.equipment, easyFirst: settings.mainPlan != .pick, skip: settings.skipFocuses, avoid: settings.avoidExercises)
     }
 
     func swapPlan(_ task: TaskKind, key: String) {

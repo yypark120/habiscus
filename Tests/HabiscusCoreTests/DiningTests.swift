@@ -4,7 +4,7 @@ import XCTest
 /// Uses the real menus for January 13, 2027, saved from dining.umich.edu.
 final class DiningTests: XCTestCase {
     static let menus = try! HallMenu.parse(String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/menus-2027-01-13.json"), encoding: .utf8))
-    let targets = Targets(weightLb: 180, heightIn: 68, plan: .init())
+    let targets = Targets(weightLb: 180, heightIn: 68, plan: .init(deficit: 500))
 
     func testTargetsMatchHandCalculation() {
         // 81.65 kg, 172.72 cm. Lean: 0.3295 × 81.65 + 0.37 × 172.72 − 33.75 = 57.06 kg.
@@ -12,12 +12,16 @@ final class DiningTests: XCTestCase {
         XCTAssertEqual(targets.resting, 1600); XCTAssertEqual(targets.burn, 2400); XCTAssertEqual(targets.calories, 1900)
         XCTAssertEqual(targets.protein, 165); XCTAssertEqual(targets.carbs, 165); XCTAssertEqual(targets.fat, 64); XCTAssertEqual(targets.fiber, 30); XCTAssertEqual(targets.poundsPerWeek, 1.0, accuracy: 0.01); XCTAssertFalse(targets.floored)
     }
+    func testNoCutUnlessChosen() {
+        let t = Targets(weightLb: 130, heightIn: 65, plan: .init())
+        XCTAssertEqual(t.calories, t.burn); XCTAssertFalse(t.floored)
+    }
     func testNeverBelowRestingBurn() {
         let t = Targets(weightLb: 130, heightIn: 65, plan: .init(activity: 1.35, deficit: 750))
         XCTAssertTrue(t.floored); XCTAssertEqual(t.calories, t.resting)
     }
     func testNoCutWhenAlreadyLight() {
-        let t = Targets(weightLb: 125, heightIn: 68, plan: .init())   // BMI 19.0
+        let t = Targets(weightLb: 125, heightIn: 68, plan: .init(deficit: 500))   // BMI 19.0
         XCTAssertTrue(t.holding); XCTAssertEqual(t.calories, t.burn)
         XCTAssertFalse(Targets(weightLb: 140, heightIn: 68, plan: .init()).holding)   // BMI 21.3
     }

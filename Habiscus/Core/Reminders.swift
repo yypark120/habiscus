@@ -8,6 +8,10 @@ struct Reminder: Codable, Identifiable, Equatable {
     var on = true
     /// Minutes after midnight.
     var times: [Int]
+    /// 1 is Sunday. Nil means every day.
+    var days: [Int]?
+    /// Your own words in place of the usual ones.
+    var message: String?
     var id: Kind { kind }
 
     static let defaults: [Reminder] = [
@@ -60,14 +64,14 @@ enum ReminderPlanner {
         for offset in 0..<14 {
             let key = Day.adding(offset, to: first)
             var batch: [PlannedNotification] = []
-            for r in settings.reminders where r.on {
+            for r in settings.reminders where r.on && r.days?.contains(Day.weekday(key)) != false {
                 let times = r.times.sorted()
                 for (i, t) in times.enumerated() {
                     let when = moment(t, key)
                     guard when > now else { continue }
                     if let log = days[key], satisfied(r.kind, index: i, count: times.count, at: when, log: log) { continue }
                     let text = copy(r.kind, index: i, count: times.count, settings: settings)
-                    batch.append(.init(id: "\(key)-\(r.kind.rawValue)-\(t)", kind: r.kind, date: when, title: text.0, body: text.1))
+                    batch.append(.init(id: "\(key)-\(r.kind.rawValue)-\(t)", kind: r.kind, date: when, title: text.0, body: r.message.flatMap { $0.isEmpty ? nil : $0 } ?? text.1))
                 }
             }
             for h in settings.goals.habits where h.remind && h.isDue(key) && days[key]?.isDone(h) != true {
@@ -125,8 +129,8 @@ enum ReminderPlanner {
         case .meal: ("Time to eat", "Snap a photo or add a quick note.")
         case .water: ("Water", "\(settings.water(pace(index: index, count: count, goal: goals.waterOz))) by about now keeps you on an even pace.")
         case .mainWorkout: ("Main workout", "Today's plan is ready. If it doesn't appeal, swap it.")
-        case .outdoorWorkout: (settings.morningRun ? "Morning run" : "Outdoor workout", settings.morningRun ? "30 minutes running, with a walk before and after." : "\(goals.minutes) minutes outside. A walk counts.")
-        case .reading: ("Reading", "\(goals.pages) pages before bed.")
+        case .outdoorWorkout: (settings.outdoorStart?.title ?? "Outdoor workout", settings.outdoorStart.map { $0.exercises.map { "\($0.name) \($0.detail)" }.joined(separator: ", ") + "." } ?? "\(goals.length(.outdoor)) minutes outside. A walk counts.")
+        case .reading: ("Reading", "\(goals.readGoal) \(goals.readUnit) today.")
         case .mood: ("How was today?", "Press and hold to answer from here.")
         case .snapshot: ("Daily snapshot", "Check today over and save it.")
         }

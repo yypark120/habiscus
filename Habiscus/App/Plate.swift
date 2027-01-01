@@ -37,6 +37,7 @@ enum Guesser {
 /// One food with an editable weight. Tap the name to change which food it is.
 struct PortionRow: View {
     @Binding var portion: Portion
+    @Environment(Store.self) private var store
     var change: () -> Void
 
     var body: some View {
@@ -45,7 +46,7 @@ struct PortionRow: View {
             Button(action: change) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(portion.name).fontWeight(.medium)
-                    Text("\(Int(f.calories.rounded())) cal · \(Int(f.protein)) g protein · \(Int(f.carbs)) g carbs · \(Int(f.fiber)) g fiber").font(.footnote).foregroundStyle(Palette.soft)
+                    Text(store.settings.food.text(f)).font(.footnote).foregroundStyle(Palette.soft)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
@@ -77,6 +78,7 @@ struct PortionRow: View {
 struct FoodSearch: View {
     var start = ""
     var pick: (USDAFood) -> Void
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var found: [USDAFood] = []
@@ -87,13 +89,13 @@ struct FoodSearch: View {
                 Button { Feedback.play(.tap); pick(f); dismiss() } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(f.name)
-                        Text("\(Int(f.per100.calories)) cal · \(Int(f.per100.protein)) g protein · \(Int(f.per100.fiber)) g fiber per 100 g").font(.footnote).foregroundStyle(Palette.soft)
+                        if !store.settings.food.track.isEmpty { Text(store.settings.food.text(f.per100) + " per 100 g").font(.footnote).foregroundStyle(Palette.soft) }
                     }
                 }
                 .foregroundStyle(Palette.ink)
             }
             .overlay { if found.isEmpty && query.count > 1 { ContentUnavailableView.search(text: query) } }
-            .scrollContentBackground(.hidden).background(Palette.page)
+            .formPage()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Chicken burrito, white rice…")
             .navigationTitle("Choose a food").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

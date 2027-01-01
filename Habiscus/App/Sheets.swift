@@ -21,6 +21,8 @@ struct MealSheet: View {
 
     private static let sizes = [("Small", 400), ("Regular", 700), ("Large", 1000), ("Huge", 1400)]
 
+    private var track: [Nutrient] { store.settings.food.track }
+
     /// Things eaten before, latest first, for one-tap logging.
     private var before: [Meal] {
         var seen = Set<String>()
@@ -34,7 +36,7 @@ struct MealSheet: View {
                     TextField("What was it?", text: $m.name)
                     TextField("Where from? (optional)", text: $place)
                     Picker("Meal", selection: $m.slot) { ForEach(["Breakfast", "Lunch", "Dinner", "Snack"], id: \.self) { Text($0).tag(Optional($0)) } }
-                    Button { camera = true } label: {
+                    Button { Feedback.play(.tap); camera = true } label: {
                         if let image {
                             Color.clear.frame(height: 160).overlay { Image(uiImage: image).resizable().scaledToFill() }.clipShape(.rect(cornerRadius: 14))
                         } else if m.photo != nil {
@@ -43,7 +45,7 @@ struct MealSheet: View {
                     }
                 }
                 plate
-                Section {
+                if !track.isEmpty { Section {
                     number("Calories", .init(get: { m.calories.map(Double.init) }, set: { m.calories = $0.map { Int($0.rounded()) }; m.rough = nil }), "cal")
                     HStack {
                         ForEach(Self.sizes, id: \.0) { s in
@@ -54,22 +56,24 @@ struct MealSheet: View {
                         }
                     }
                     number("Protein", $m.protein, "g"); number("Carbs", $m.carbs, "g"); number("Fiber", $m.fiber, "g"); number("Fat", $m.fat, "g")
-                } header: { Text("Nutrition") }
+                    if track.contains(.sugar) { number("Sugar", $m.sugar, "g") }
+                    if track.contains(.sodium) { number("Sodium", $m.sodium, "mg") }
+                } header: { Text("Nutrition") } footer: { Text("Calories and nutrition are estimates, not medical advice.") } }
                 if editing == nil && !before.isEmpty {
                     Section("Had it before") {
                         ForEach(before) { b in
                             Button {
                                 Feedback.play(.tap)
-                                m.name = b.name; m.calories = b.calories; m.protein = b.protein; m.carbs = b.carbs; m.fat = b.fat; m.fiber = b.fiber; m.parts = b.parts; m.rough = b.rough; place = b.place ?? ""
+                                m.name = b.name; m.calories = b.calories; m.protein = b.protein; m.carbs = b.carbs; m.fat = b.fat; m.fiber = b.fiber; m.sugar = b.sugar; m.sodium = b.sodium; m.parts = b.parts; m.rough = b.rough; place = b.place ?? ""
                             } label: {
-                                HStack { Text([b.name, b.place].compactMap { $0 }.joined(separator: ", ")).lineLimit(1); Spacer(); Text("\(b.calories ?? 0) cal").foregroundStyle(Palette.soft) }
+                                HStack { Text([b.name, b.place].compactMap { $0 }.joined(separator: ", ")).lineLimit(1); Spacer(); if track.contains(.calories) { Text("\(b.calories ?? 0) cal").foregroundStyle(Palette.soft) } }
                             }
                             .foregroundStyle(Palette.ink)
                         }
                     }
                 }
             }
-            .scrollContentBackground(.hidden).background(Palette.page)
+            .formPage()
             .navigationTitle(editing == nil ? "Add food" : "Edit food").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -161,9 +165,9 @@ struct MealSheet: View {
 
     /// Takes a new list of foods and fills in the numbers from it.
     private func use(_ parts: [Portion]) {
-        guard !parts.isEmpty else { (m.parts, m.calories, m.protein, m.carbs, m.fat, m.fiber, m.rough) = (nil, nil, nil, nil, nil, nil, nil); return }
+        guard !parts.isEmpty else { (m.parts, m.calories, m.protein, m.carbs, m.fat, m.fiber, m.sugar, m.sodium, m.rough) = (nil, nil, nil, nil, nil, nil, nil, nil, nil); return }
         let t = parts.reduce(Nutrition()) { $0 + $1.facts }
-        m.parts = parts; m.calories = Int(t.calories.rounded()); m.protein = t.protein; m.carbs = t.carbs; m.fat = t.fat; m.fiber = t.fiber; m.rough = true
+        m.parts = parts; m.calories = Int(t.calories.rounded()); m.protein = t.protein; m.carbs = t.carbs; m.fat = t.fat; m.fiber = t.fiber; m.sugar = t.sugar; m.sodium = t.sodium; m.rough = true
     }
 
     private func number(_ label: String, _ value: Binding<Double?>, _ unit: String) -> some View {
@@ -194,11 +198,13 @@ struct WeightSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var value = 0.0
+    @ScaledMetric(relativeTo: .largeTitle) private var big = 52.0
+    private var unit: BodyUnit { store.settings.bodyUnit }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 26) {
-                Text("\(value.lbs) lb").font(.system(size: 52, weight: .bold, design: .rounded)).contentTransition(.numericText(value: value))
+                Text("\(value.lbs) \(unit.rawValue)").font(.system(size: big, weight: .bold, design: .rounded)).contentTransition(.numericText(value: value))
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 12) {
                         ForEach([-1, -0.1, 0.1, 1], id: \.self) { step in
@@ -216,15 +222,15 @@ struct WeightSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Feedback.play(.tap); store.update(key) { $0.weight = value }; dismiss() }
+                    Button("Save") { Feedback.play(.tap); store.update(key) { $0.weight = unit.stored(value) }; dismiss() }
                 }
             }
         }
         .presentationDetents([.medium])
         .onAppear {
-            value = store.log(key).weight
+            value = (unit.shown(store.log(key).weight
                 ?? store.days.values.filter { $0.key < key && $0.weight != nil }.max { $0.key < $1.key }?.weight
-                ?? store.settings.startWeight
+                ?? store.settings.startWeight) * 10).rounded() / 10
         }
     }
 }
@@ -235,6 +241,8 @@ struct ReadingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var bookID: UUID?
     @State private var pages = 10
+    @State private var minutes = 20
+    private var timed: Bool { store.log(key).goals.readMinutes != nil }
     @State private var adding = false
     @State private var title = ""
     @State private var author = ""
@@ -264,7 +272,10 @@ struct ReadingSheet: View {
                             .swipeActions { Button("Finished") { finish(b) }.tint(Palette.moss) }
                         }
                     }
-                    Section { Stepper("\(pages) pages", value: $pages, in: 1...500) } footer: { Text("Swipe a book to mark it finished.") }
+                    Section {
+                        if timed { Stepper("\(minutes) minutes", value: $minutes, in: 5...600, step: 5) }
+                        Stepper(timed && pages == 0 ? "Pages (optional)" : "\(pages) pages", value: $pages, in: (timed ? 0 : 1)...500)
+                    } footer: { Text("Swipe a book to mark it finished.") }
                 }
                 Section(open.isEmpty ? "What are you reading?" : "") {
                     if adding || open.isEmpty {
@@ -287,15 +298,15 @@ struct ReadingSheet: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden).background(Palette.page)
+            .formPage()
             .navigationTitle("Reading").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Log \(pages)") {
+                    Button(timed ? "Log \(minutes) min" : "Log \(pages)") {
                         guard let bookID else { return }
                         Feedback.play(.tap)
-                        store.update(key) { $0.reading.append(.init(bookID: bookID, pages: pages)) }
+                        store.update(key) { $0.reading.append(.init(bookID: bookID, pages: pages, minutes: timed ? minutes : nil)) }
                         dismiss()
                     }
                     .disabled(bookID == nil)
@@ -303,11 +314,13 @@ struct ReadingSheet: View {
             }
         }
         .confirmationDialog("How was \(rating?.title ?? "it")?", isPresented: .init(get: { rating != nil }, set: { if !$0 { rating = nil } }), titleVisibility: .visible) {
-            ForEach([1, 0, -1], id: \.self) { r in Button(Ratings.label(r)) { if var b = rating { b.rating = r; store.saveBook(b) } } }
+            ForEach([1, 0, -1], id: \.self) { r in Button(Ratings.label(r)) { if var b = rating { Feedback.play(.tap); b.rating = r; store.saveBook(b) } } }
         }
         .onAppear {
             bookID = open.first { b in store.log(key).reading.last?.bookID == b.id }?.id ?? open.first?.id
-            pages = max(1, store.settings.goals.pages - store.log(key).pagesTotal)
+            let log = store.log(key)
+            pages = timed ? 0 : max(1, log.goals.pages - log.pagesTotal)
+            minutes = max(5, log.goals.readGoal - log.readTotal)
         }
     }
 
@@ -367,7 +380,7 @@ struct SnapshotCard: View {
                 Text(key.dayTitle).font(.subheadline).foregroundStyle(Palette.soft)
                 Spacer()
                 if f.contains(.mood), let m = d.mood {
-                    Image(systemName: m.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(m.color).accessibilityLabel("Mood: \(m.label)")
+                    Image(systemName: m.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(m.color).accessibilityLabel("Mood: \(store.settings.name(m))")
                 }
             }
             if !photos.isEmpty {
@@ -412,19 +425,19 @@ struct SnapshotCard: View {
 
     private func lines(_ d: DayLog, _ f: [SnapshotField]) -> [(String, String)] {
         var out: [(String, String)] = []
-        if f.contains(.weight), let w = d.weight { out.append(("scalemass.fill", "\(w.lbs) lb")) }
+        if f.contains(.weight), let w = d.weight { out.append(("scalemass.fill", store.settings.bodyUnit.text(w))) }
         if f.contains(.water), d.waterTotal > 0 { out.append(("drop.fill", store.settings.water(d.waterTotal) + " (\(d.waterTotal) oz)")) }
         if f.contains(.workouts) {
             for (s, icon) in [(d.main, "dumbbell.fill"), (d.outdoor, "figure.walk")] {
                 if let m = s.minutes { out.append((icon, "\(s.plan?.title ?? "Workout"), \(m) min")) }
             }
         }
-        if f.contains(.food), !d.meals.isEmpty { out.append(("fork.knife", (d.caloriesTotal > 0 ? "\(d.caloriesTotal) cal: " : "") + d.meals.map(\.name).joined(separator: ", "))) }
+        if f.contains(.food), !d.meals.isEmpty { out.append(("fork.knife", (d.caloriesTotal > 0 && store.settings.food.track.contains(.calories) ? "\(d.caloriesTotal) cal: " : "") + d.meals.map(\.name).joined(separator: ", "))) }
         let kept = d.dueHabits.filter { d.isDone($0) }
         if f.contains(.habits), !kept.isEmpty { out.append(("checklist", kept.map(\.title).joined(separator: ", "))) }
-        if f.contains(.reading), d.pagesTotal > 0 {
+        if f.contains(.reading), d.pagesTotal > 0 || d.readTotal > 0 {
             let titles = store.books.filter { b in d.reading.contains { $0.bookID == b.id } }.map(\.title).joined(separator: ", ")
-            out.append(("book.fill", "\(d.pagesTotal) pages" + (titles.isEmpty ? "" : " of \(titles)")))
+            out.append(("book.fill", "\(d.goals.readMinutes == nil ? d.pagesTotal : d.readTotal) \(d.goals.readUnit)" + (titles.isEmpty ? "" : " of \(titles)")))
         }
         return out
     }

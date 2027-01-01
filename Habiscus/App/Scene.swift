@@ -1,10 +1,22 @@
 import SwiftUI
 
+/// The hill in the light of the moment. Night is the dark version of the midday picture.
+struct Hill: View {
+    @Environment(\.daypart) private var daypart
+    var body: some View {
+        ZStack { Image("hill" + daypart.suffix).resizable().scaledToFill().id(daypart).transition(.opacity) }.accessibilityHidden(true)
+    }
+}
+extension Daypart {
+    /// Ending of the picture names for this light.
+    var suffix: String { self == .morning || self == .evening ? "-" + rawValue : "" }
+}
+
 /// The hillside at the top of Today. Creatures sleep in the moss until their task is done.
 struct HabiscusScene: View {
     var log: DayLog
     var onTap: (TaskKind) -> Void
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.daypart) private var daypart
     @Environment(\.accessibilityReduceMotion) private var still
 
     /// Where each creature's feet are. The back row is smaller.
@@ -17,8 +29,8 @@ struct HabiscusScene: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
-                Image("hill").resizable().scaledToFill().frame(width: w, height: h).clipped().accessibilityHidden(true)
-                if scheme == .dark { Fireflies(still: still) }
+                Hill().frame(width: w, height: h).clipped()
+                if daypart == .night { Fireflies(still: still) }
                 ForEach(TaskKind.allCases.filter(log.goals.tasks.contains)) { t in
                     let p = spots[t]!, size = w * (p.y > 0.7 ? 0.345 : 0.27)
                     CritterSpot(kind: t, awake: log.isDone(t), size: size, place: TaskKind.allCases.firstIndex(of: t)!) { onTap(t) }
@@ -42,19 +54,14 @@ private struct CritterSpot: View {
     @State private var hops = 0
 
     var body: some View {
-        Button {
-            Feedback.play(.rustle)
-            hops += 1
-            onTap()
-        } label: {
-            Critter(kind: kind, awake: awake, lively: true, nudge: hops).frame(width: size, height: size)
-            .contentShape(.rect.inset(by: size * 0.12))
-        }
-        .buttonStyle(.plain)
+        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, then: onTap)
         .animation(.spring(duration: 0.55, bounce: 0.45), value: awake)
         // A full day sets them all hopping, one after another.
         .onChange(of: store.blooms) { Task { try? await Task.sleep(for: .milliseconds(450 + place * 110)); hops += 1 } }
+        .accessibilityElement()
         .accessibilityLabel("\(Critter.name(kind)), \(kind.label), \(awake ? "done" : "not done yet")")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { Feedback.voice(kind, awake ? .hello : .sleepy); onTap() }
     }
 }
 

@@ -49,7 +49,6 @@ struct FoodItem: Codable, Equatable, Identifiable {
         return ["burger", "sandwich", "pizza", "wrap", "taco", "burrito", "quesadilla", "croissant", "sub", "hot dog", "gyro", "panini", "calzone", "cheese bread"].contains { w.contains($0) }
     }
 
-    private func says(_ words: [String]) -> Bool { let n = name.lowercased(); return words.contains { n.contains($0) } }
     var isFruit: Bool {
         says(["apple", "banana", "berries", "berry", "melon", "orange", "grape", "pineapple", "mango", "peach", "pear", "kiwi", "plum", "fruit"]) && !says(["juice", "sauce", "crisp", "syrup", "jam", "jelly", "sweet", "glaze", "yogurt", "pancake", "waffle"])
     }
@@ -92,24 +91,56 @@ struct HallMenu: Codable, Equatable {
 
 struct FoodPlanSettings: Codable, Equatable {
     var hall = DiningHall.mosherJordan
+    /// Off for anyone who doesn't eat at Michigan Dining.
+    var menus = true
     /// Daily burn as a multiple of resting burn.
     var activity = 1.5
-    /// Calories under the daily burn.
-    var deficit = 500
+    /// Calories under the daily burn, or over it when negative. None unless you choose one.
+    var deficit = 0
     /// Words that rule a dish out, matched against its name and allergens.
     var avoid: [String] = []
+    var diets: [Diet] = []
     /// Most of the day's calories that should come from carbs, 0 to 1.
     var carbShare = 0.35
+    /// Count carbs without fiber.
+    var netCarbs = false
     var skipSweets = true
     var lessOil = true
+    /// Your own daily numbers. Nil means worked out for you.
+    var own: [String: Int] = [:]
+    /// Which numbers to show. None hides every number about food.
+    var track: [Nutrient] = [.calories, .protein, .carbs, .fiber]
+    /// Meals the day's calories are split between.
+    var eats = ["Breakfast", "Lunch", "Dinner"]
+    /// Calories kept back for snacks.
+    var snacks = 0
+    /// Rules in your own words, shown beside "Stuck to my plan".
+    var rules: [String] = []
+
+    func own(_ n: Nutrient) -> Int? { own[n.rawValue] }
+    var style: EatingStyle {
+        if own(.carbs) != nil { return .own }
+        return EatingStyle.allCases.first { $0.share == carbShare && ($0 == .keto) == netCarbs } ?? .own
+    }
+    /// Whether you eat this meal. Brunch stands in for breakfast or lunch.
+    func has(_ meal: String) -> Bool { meal == "Brunch" ? eats.contains("Breakfast") || eats.contains("Lunch") : eats.contains(meal) || !["Breakfast", "Lunch", "Dinner"].contains(meal) }
+    func carbs(_ n: Nutrition) -> Double { netCarbs ? max(0, n.carbs - n.fiber) : n.carbs }
+    /// "520 cal · 38 g protein", with only the numbers being tracked.
+    func text(_ n: Nutrition, only: [Nutrient]? = nil) -> String {
+        (only ?? track).filter(track.contains).map { k in
+            k == .calories ? "\(Int(n.calories.rounded())) cal" : "\(Int(k == .carbs ? carbs(n) : k.amount(n))) \(k.unit) \(k == .carbs && netCarbs ? "net carbs" : k.rawValue)"
+        }.joined(separator: " · ")
+    }
 }
 
 /// What one meal should come to. Carbs are a ceiling, not a goal.
-struct MealAim: Equatable { var calories: Double, protein: Double, carbs: Double }
+struct MealAim: Equatable { var calories: Double, protein: Double, carbs: Double; var sodium = 1000.0; var sugar: Double? }
 
 struct Targets: Equatable {
-    var resting: Int, burn: Int, calories: Int, protein: Int, carbs: Int, fat: Int, fiber: Int
-    /// True when the deficit was trimmed so the target stays at or above resting burn.
+    var resting: Int, burn: Int, calories: Int, protein: Int, carbs: Int, fat: Int, fiber: Int, sodium: Int
+    /// Only when you set one. Menus give total sugar, and there's no standard limit for that.
+    var sugar: Int?
+    /// True when the target was raised to stay at or above resting burn.
     var floored: Bool
 
     /// Resting burn is Katch-McArdle, which uses lean mass: 370 + 21.6 × kg. Lean mass is the Boer estimate from
@@ -118,21 +149,45 @@ struct Targets: Equatable {
     /// True when there's no cut because the weight is already low for the height.
     var holding = false
 
+    /// Your own numbers replace any of these, but never take calories below resting burn. If protein, carbs and fat
+    /// are all your own they may not add up to the calories, which `sumOfParts` shows.
     init(weightLb: Double, heightIn: Double, plan: FoodPlanSettings) {
+        func own(_ n: Nutrient, _ range: ClosedRange<Int>) -> Int? { plan.own(n).map { min(max($0, range.lowerBound), range.upperBound) } }
         let kg = weightLb * 0.45359237
         let lean = min(max(0.3295 * kg + 0.37 * heightIn * 2.54 - 33.75, kg * 0.5), kg * 0.95)
         let rest = 370 + 21.6 * lean, out = rest * plan.activity
         func tens(_ x: Double) -> Int { Int((x / 10).rounded()) * 10 }
         holding = weightLb * 703 / (heightIn * heightIn) < 20
-        let wanted = out - (holding ? 0 : Double(plan.deficit))
+        let chosen = own(.calories, 0...8000).map(Double.init) ?? (out - Double(plan.deficit))
+        let wanted = holding ? max(chosen, out) : chosen
         resting = tens(rest); burn = tens(out); floored = wanted < rest
         calories = tens(max(wanted, rest))
-        protein = Int((kg * 2 / 5).rounded()) * 5
-        carbs = Int((Double(calories) * plan.carbShare / 4 / 5).rounded()) * 5
-        fiber = max(30, Int((Double(calories) * 0.014 / 5).rounded()) * 5)
-        fat = max(0, (calories - protein * 4 - carbs * 4) / 9)
+        protein = own(.protein, 10...500) ?? Int((kg * 2 / 5).rounded()) * 5
+        fiber = own(.fiber, 0...150) ?? max(30, Int((Double(calories) * 0.014 / 5).rounded()) * 5)
+        let share = Int((Double(calories) * plan.carbShare / 4 / 5).rounded()) * 5
+        if let f = own(.fat, 0...500) {
+            fat = f; carbs = own(.carbs, 0...1200) ?? max(0, min(share, (calories - protein * 4 - f * 9) / 4))
+        } else {
+            carbs = own(.carbs, 0...1200) ?? share
+            fat = max(0, (calories - protein * 4 - carbs * 4) / 9)
+        }
+        sodium = own(.sodium, 200...10000) ?? 2300
+        sugar = own(.sugar, 0...500)
     }
+    /// Below zero when gaining.
     var poundsPerWeek: Double { Double(burn - calories) * 7 / 3500 }
+    var sumOfParts: Int { protein * 4 + carbs * 4 + fat * 9 }
+    func amount(_ n: Nutrient) -> Int? {
+        switch n {
+        case .calories: calories
+        case .protein: protein
+        case .carbs: carbs
+        case .fat: fat
+        case .fiber: fiber
+        case .sugar: sugar
+        case .sodium: sodium
+        }
+    }
 }
 
 struct PlateItem: Equatable, Identifiable {
@@ -153,33 +208,40 @@ enum MealPlanner {
     private static let weight = ["Breakfast": 0.25, "Brunch": 0.35, "Lunch": 0.35, "Dinner": 0.40]
 
     /// Calories and protein to aim for at one meal: what's left today, shared among the meals still to come.
-    static func aim(for meal: String, served: [String], eaten: [Meal], targets: Targets, minuteNow: Int?) -> MealAim {
+    static func aim(for meal: String, served: [String], eaten: [Meal], targets: Targets, minuteNow: Int?, plan: FoodPlanSettings = .init()) -> MealAim {
         let done = Set(eaten.compactMap(\.slot))
-        let open = served.filter { m in m == meal || (!done.contains(m) && (minuteNow.map { $0 < (ends[m] ?? 1440) } ?? true)) }
+        let open = served.filter { m in m == meal || (plan.has(m) && !done.contains(m) && (minuteNow.map { $0 < (ends[m] ?? 1440) } ?? true)) }
         let share = (weight[meal] ?? 0.33) / max(open.reduce(0) { $0 + (weight[$1] ?? 0.33) }, 0.01)
         let others = eaten.filter { $0.slot != meal }
-        let calories = Double(targets.calories) - others.reduce(0) { $0 + Double($1.calories ?? 0) }
+        // Snacks already eaten come out of what was kept back for them.
+        let snacked = others.filter { $0.slot == "Snack" }.reduce(0) { $0 + ($1.calories ?? 0) }
+        let calories = Double(targets.calories - max(0, plan.snacks - snacked)) - others.reduce(0) { $0 + Double($1.calories ?? 0) }
         let protein = Double(targets.protein) - others.reduce(0) { $0 + ($1.protein ?? 0) }
-        let carbs = Double(targets.carbs) - others.reduce(0) { $0 + ($1.carbs ?? 0) }
-        return MealAim(calories: min(max(calories * share, 300), 950), protein: min(max(protein * share, 20), 65), carbs: max(carbs * share, 20))
+        let carbs = Double(targets.carbs) - others.reduce(0) { $0 + (plan.netCarbs ? max(0, ($1.carbs ?? 0) - ($1.fiber ?? 0)) : $1.carbs ?? 0) }
+        // Bigger plans and fewer meals need bigger plates than the usual limits.
+        let all = plan.eats.reduce(0) { $0 + (weight[$1] ?? 0) }, part = min(1, (weight[meal] ?? 0.33) / max(all, 0.25))
+        return MealAim(calories: min(max(calories * share, 300), max(950, Double(targets.calories) * part * 1.1)),
+                       protein: min(max(protein * share, min(20, Double(targets.protein) * 0.3)), max(65, Double(targets.protein) * part * 0.9)),
+                       carbs: max(carbs * share, min(20, Double(targets.carbs) * 0.3), 3),
+                       sodium: Double(targets.sodium) * max(part, 1000 / 2300), sugar: targets.sugar.map { max(Double($0) * part, 1) })
     }
 
     static func allowed(_ f: FoodItem, plan: FoodPlanSettings) -> Bool {
-        if plan.skipSweets && f.isSweet { return false }
+        if plan.skipSweets && f.isSweet || !plan.diets.allSatisfy({ $0.allows(f) }) { return false }
         let avoid = plan.avoid
         let text = ([f.name] + f.allergens).joined(separator: " ").lowercased()
         return !avoid.contains { w in let t = w.trimmingCharacters(in: .whitespaces).lowercased(); return !t.isEmpty && text.contains(t) }
     }
 
-    private struct Part { var item: PlateItem, facts: Nutrition, oil: Double, veg: Bool, handheld: Bool
-        init(_ f: FoodItem, _ n: Double) { item = .init(food: f, servings: n); facts = f.facts * n; oil = f.oil * n; veg = f.role == .vegetable; handheld = f.isHandheld }
+    private struct Part { var item: PlateItem, facts: Nutrition, oil: Double, veg: Bool, handheld: Bool, meat: Bool, dairy: Bool
+        init(_ f: FoodItem, _ n: Double) { item = .init(food: f, servings: n); facts = f.facts * n; oil = f.oil * n; veg = f.role == .vegetable; handheld = f.isHandheld; meat = f.isMeat; dairy = f.contains("milk") }
     }
 
     /// Lower is better. Zero would be a perfect fit.
-    private static func score(_ t: Nutrition, veg: Bool, aim: MealAim) -> Double {
+    private static func score(_ t: Nutrition, veg: Bool, aim: MealAim, plan: FoodPlanSettings) -> Double {
         let off = (t.calories - aim.calories) / aim.calories
-        return abs(off) * (off > 0 ? 4 : 3) + max(0, aim.protein - t.protein) / aim.protein * 5 + max(0, t.carbs - aim.carbs) / aim.carbs * 2 + (veg ? 0 : 0.7) - min(t.fiber, 12) / 12 * 0.6
-            + max(0, t.satFat - 8) / 10 * 0.5 + max(0, t.sodium - 1000) / 1000 * 0.5
+        return abs(off) * (off > 0 ? 4 : 3) + max(0, aim.protein - t.protein) / aim.protein * 5 + max(0, plan.carbs(t) - aim.carbs) / max(aim.carbs, 8) * 2 + (veg ? 0 : 0.7) - min(t.fiber, 12) / 12 * 0.6
+            + max(0, t.satFat - 8) / 10 * 0.5 + max(0, t.sodium - aim.sodium) / aim.sodium * (plan.own(.sodium) == nil ? 0.5 : 2) + (aim.sugar.map { max(0, t.sugar - $0) / max($0, 5) } ?? 0)
     }
     private static func cost(_ p: Part?, _ plan: FoodPlanSettings) -> Double {
         p.map { 0.08 + ($0.item.servings > 1 ? 0.06 : 0) + $0.oil * (plan.lessOil ? 0.05 : 0.01) } ?? 0
@@ -192,11 +254,14 @@ enum MealPlanner {
         let ok = items.filter { allowed($0, plan: plan) && seen.insert($0.name).inserted }
         func pick(_ r: FoodItem.Role, _ n: Int, _ by: (FoodItem) -> Double) -> [FoodItem] { Array(ok.filter { $0.role == r }.sorted { by($0) > by($1) }.prefix(n)) }
         let greasy = plan.lessOil ? 1.0 : 0.2
-        let mains = pick(.main, 14) { $0.protein / max($0.calories, 1) - $0.oil * greasy / 200 }
+        var mains = pick(.main, 14) { $0.protein / max($0.calories, 1) - $0.oil * greasy / 200 }
+        // Strict diets can leave few or no mains, so the sides with the most protein (beans, tofu, grains) stand in.
+        if mains.count < 4 { mains += ok.filter { [.vegetable, .starch].contains($0.role) && $0.protein >= 3 && !$0.isHandheld }.sorted { $0.protein > $1.protein }.prefix(8 - mains.count) }
         let veg = pick(.vegetable, 6) { $0.fiber - $0.calories / 60 - $0.sodium / 500 - $0.oil * greasy / 2 }
         let starch = pick(.starch, 10) { ($0.isHandheld ? -50 : 0) + $0.fiber + $0.protein / 3 - $0.satFat - $0.oil * greasy / 2 }.filter { !$0.isHandheld }
         let vegs: [Part?] = [nil] + veg.flatMap { [Part($0, 1), Part($0, 2)] }
         let starches: [Part?] = [nil] + starch.flatMap { [Part($0, 1), Part($0, 2)] }
+        let split = plan.diets.contains(where: \.splitsMeatAndDairy)
         let singles = mains.map { Part($0, 1) }, zero = Nutrition()
 
         var best: [(Double, Plate)] = []
@@ -206,10 +271,11 @@ enum MealPlanner {
             let seconds: [Part?] = [nil] + singles.filter { $0.item.id != m.item.id && !($0.handheld || m.handheld) }
             for a in firsts { for b in seconds {
                 let ab = a.facts + (b?.facts ?? zero), abCost = cost(a, plan) + cost(b, plan) + (b == nil ? 0 : 0.35)
-                for v in vegs {
+                for v in vegs where v == nil || v?.item.id != a.item.id && v?.item.id != b?.item.id {
                     let abv = ab + (v?.facts ?? zero), c0 = abCost + cost(v, plan)
-                    for c in starches where !(a.handheld && c != nil) {
-                        let x = score(abv + (c?.facts ?? zero), veg: v != nil, aim: aim) + c0 + cost(c, plan)
+                    for c in starches where c == nil || !a.handheld && c?.item.id != a.item.id && c?.item.id != b?.item.id {
+                        if split, [a, b, v, c].contains(where: { $0?.meat == true }), [a, b, v, c].contains(where: { $0?.dairy == true }) { continue }
+                        let x = score(abv + (c?.facts ?? zero), veg: v != nil || a.veg || b?.veg == true, aim: aim, plan: plan) + c0 + cost(c, plan)
                         if x < top { top = x; parts = [a, b, v, c].compactMap { $0 } }
                     }
                 }
@@ -222,6 +288,6 @@ enum MealPlanner {
 
     /// How well a hall's best plate fits, for ranking halls. Lower is better.
     static func fit(_ p: Plate, aim: MealAim, plan: FoodPlanSettings = .init()) -> Double {
-        score(p.total, veg: p.items.contains { $0.food.role == .vegetable }, aim: aim) + p.items.reduce(0) { $0 + cost(Part($1.food, $1.servings), plan) }
+        score(p.total, veg: p.items.contains { $0.food.role == .vegetable }, aim: aim, plan: plan) + p.items.reduce(0) { $0 + cost(Part($1.food, $1.servings), plan) }
     }
 }

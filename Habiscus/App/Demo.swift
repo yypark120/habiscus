@@ -45,11 +45,56 @@ enum Demo {
             }
         }
         Feedback.haptics = false
+        if let c = value("-case") { s.updateSettings { change(&$0, c) } }
         if let t = value("-tab").flatMap(Router.Tab.init) { Router.shared.tab = t }
         if value("-sheet") == "meal" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .meal(s.today) } }
         if value("-sheet") == "habits" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .habits } }
         if value("-to") == "habits" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.openHabits() } }
         if let k = value("-open").flatMap(Reminder.Kind.init) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.open(k) } }
+    }
+
+    /// Settings other people might choose: `-case keto`.
+    private static func change(_ s: inout AppSettings, _ name: String) {
+        switch name {
+        case "keto": s.food.carbShare = EatingStyle.keto.share!; s.food.netCarbs = true; s.food.track = Nutrient.allCases; s.food.rules = ["No soda", "Veg with dinner"]
+        case "kosher": s.food.diets = [.kosher, .nutFree]
+        case "vegan": s.food.diets = [.vegan]; s.food.eats = ["Lunch", "Dinner"]
+        case "gain": s.food.deficit = -300; s.goalWeight = 140
+        case "plain": s.food.track = []; s.food.menus = false; s.cards = [.mood, .water, .workouts, .reading, .photos, .food]; s.outfitPhotos = false
+        case "metric": s.bodyUnit = .kg; s.goalWeight = 121; s.goals.readMinutes = 20; s.goals.outdoorMinutes = 30; s.outdoorKind = .walk; s.moodNames = [Mood.allCases[0].rawValue: "Sunny"]; s.creatureNames = ["water": "Bloop"]; s.bookGoal = 3
+        default: break
+        }
+    }
+
+    /// `-scroll 700` moves the form on screen down that far.
+    static func scroll() async {
+        guard let y = value("-scroll").flatMap(Double.init) else { return }
+        try? await Task.sleep(for: .seconds(1.2))
+        func lists(_ v: UIView) -> [UIScrollView] { (v as? UICollectionView).map { [$0] } ?? v.subviews.flatMap(lists) }
+        let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let root, let l = lists(root).last else { return }
+        for _ in 0..<3 {
+            l.setContentOffset(.init(x: 0, y: min(y, l.contentSize.height + l.adjustedContentInset.bottom - l.bounds.height)), animated: false)
+            try? await Task.sleep(for: .seconds(0.2))
+        }
+    }
+
+    @ViewBuilder static var page: some View {
+        switch value("-set") {
+        case "food": FoodPlanForm()
+        case "diets": DietsForm()
+        case "numbers": NumbersForm()
+        case "body": BodyForm()
+        case "cards": TodayCardsForm()
+        case "mood": MoodForm()
+        case "reminders": RemindersForm()
+        case "reminder": ReminderForm(i: 0)
+        case "goals": GoalsForm()
+        case "workouts": RoutinesForm()
+        case "creatures": CompanionsForm()
+        case "health": HealthPage()
+        default: EmptyView()
+        }
     }
 
     /// A creature on a hill, standing in for a photo. The sky shifts a little each day so the timelapse moves.

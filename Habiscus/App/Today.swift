@@ -3,6 +3,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
+    @State private var arranging = false
 
     var body: some View {
         let key = store.today, log = store.log(key), c = store.challenge
@@ -18,11 +19,12 @@ struct TodayView: View {
                     VStack(spacing: 22) {
                         if c.phase == .active, let m = c.lastReset, c.start == store.today { RestartCard(missed: m) }
                         DayCards(key: key)
-                        Button { router.sheet = .snapshot(key) } label: {
+                        Button { Feedback.play(.tap); router.sheet = .snapshot(key) } label: {
                             Label(log.snapshot == nil ? "Save today's snapshot" : "View today's snapshot", systemImage: "camera.macro")
                                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                         .buttonStyle(MainButton()).controlSize(.large).padding(.top, 4)
+                        Button("Change this page", systemImage: "slider.horizontal.3") { Feedback.play(.tap); arranging = true }.buttonStyle(.glass)
                     }
                     .padding(.horizontal, 16)
                 }
@@ -35,6 +37,9 @@ struct TodayView: View {
             #endif
         }
         .background(Palette.page)
+        .sheet(isPresented: $arranging) {
+            NavigationStack { TodayCardsForm().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { arranging = false } } } }.fontDesign(.rounded).tint(Palette.moss)
+        }
         .overlay { Celebration(trigger: store.blooms).ignoresSafeArea() }
     }
 
@@ -74,6 +79,7 @@ struct RestartCard: View {
 /// Everything you can log for a day. Used by Today and when fixing an earlier day.
 struct DayCards: View {
     @State private var editing: Meal?
+    @Environment(\.dynamicTypeSize) private var type
     var key: String
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
@@ -85,14 +91,18 @@ struct DayCards: View {
     var body: some View {
         let log = store.log(key)
         let isToday = key == store.today
-        water(log).id("water")
-        if isToday { workouts(log) } else { pastWorkouts(log) }
-        food(log)
-        photos(log)
-        reading(log)
-        HabitsCard(key: key) { show(.habits) }.id("habits")
-        mood(log)
-        weight(log)
+        ForEach(store.settings.shownCards) { c in
+            switch c {
+            case .water: water(log).id("water")
+            case .workouts: if isToday { workouts(log) } else { pastWorkouts(log) }
+            case .food: food(log)
+            case .photos: photos(log)
+            case .reading: reading(log)
+            case .habits: HabitsCard(key: key) { show(.habits) }.id("habits")
+            case .mood: mood(log)
+            case .weight: weight(log)
+            }
+        }
     }
 
     private func water(_ log: DayLog) -> some View {
@@ -103,17 +113,20 @@ struct DayCards: View {
                 Text("of \(unit.text(log.goals.waterOz, bottle: bottle))").foregroundStyle(Palette.soft)
                 Spacer()
                 if !log.water.isEmpty {
-                    Button("Undo", systemImage: "arrow.uturn.backward") {
+                    Button {
                         Feedback.play(.tap)
                         withAnimation { store.update(key) { _ = $0.water.popLast() } }
+                    } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect)
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Palette.soft).frame(width: 44, height: 30)
+                    .buttonStyle(.plain).foregroundStyle(Palette.soft).padding(.vertical, -8)
                 }
             }
             Meter(value: Double(log.waterTotal) / Double(max(log.goals.waterOz, 1)), tint: Palette.water)
             Text(unit.others(log.waterTotal, bottle: bottle)).font(.subheadline).foregroundStyle(Palette.soft)
             GlassEffectContainer(spacing: 10) {
-                HStack(spacing: 10) {
+                // Side by side, or stacked when the text is very large.
+                (type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
                     ForEach(store.settings.sips, id: \.self) { oz in
                         Button {
                             Feedback.play(.drop)
@@ -123,7 +136,7 @@ struct DayCards: View {
                                 Text("+" + unit.sip(oz, bottle: bottle)).fontWeight(.semibold)
                                 Text(unit == .oz ? WaterUnit.metric.text(oz, bottle: bottle) : "\(oz) oz").font(.caption).foregroundStyle(Palette.soft)
                             }
-                            .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).padding(.vertical, 2)
+                            .lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 2)
                         }
                         .buttonStyle(.glass).accessibilityLabel("Add \(oz) ounces")
                     }
@@ -161,7 +174,7 @@ struct DayCards: View {
                 let path = Store.path(t)
                 Stepper(value: .init(get: { log[keyPath: path].minutes ?? 0 }, set: { v in
                     store.update(key) { $0[keyPath: path].minutes = v == 0 ? nil : v }
-                }), in: 0...240, step: 15) {
+                }), in: 0...240, step: 5) {
                     Text("\(t == .main ? "Main" : "Outdoors"): \(log[keyPath: path].minutes ?? 0) min")
                 }
             }
@@ -170,11 +183,13 @@ struct DayCards: View {
 
     private func food(_ log: DayLog) -> some View {
         Card(title: "Food", kind: .diet, done: log.isDone(.diet)) {
+            let plan = store.settings.food
             if !log.meals.isEmpty {
-                let t = store.targets
-                Text("\(log.caloriesTotal) of \(t.calories) cal\n\(Int(log.proteinTotal)) of \(t.protein) g protein · \(Int(log.fiberTotal)) of \(t.fiber) g fiber").font(.subheadline).foregroundStyle(Palette.soft)
+                if !plan.track.isEmpty {
+                    Text(plan.track.map { store.progress($0, log) + ($0 == .calories ? "" : " " + ($0 == .carbs && plan.netCarbs ? "net carbs" : $0.rawValue)) }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
+                }
                 ForEach(log.meals) { m in
-                    Button { editing = m } label: {
+                    Button { Feedback.play(.tap); editing = m } label: {
                         HStack(spacing: 12) {
                             if m.photo != nil { StoredPhoto(name: m.photo, maxPixels: 200).frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 12)) }
                             VStack(alignment: .leading, spacing: 1) {
@@ -182,7 +197,7 @@ struct DayCards: View {
                                 Text(m.at.formatted(date: .omitted, time: .shortened)).font(.footnote).foregroundStyle(Palette.soft)
                             }
                             Spacer()
-                            if let c = m.calories { Text((m.rough == true ? "~" : "") + "\(c) cal").font(.subheadline).foregroundStyle(Palette.soft) }
+                            if let c = m.calories, plan.track.contains(.calories) { Text((m.rough == true ? "~" : "") + "\(c) cal").font(.subheadline).foregroundStyle(Palette.soft) }
                         }
                         .frame(minHeight: 44).contentShape(.rect)
                     }
@@ -197,7 +212,8 @@ struct DayCards: View {
                 }
                 .sheet(item: $editing) { MealSheet(key: key, editing: $0) }
             }
-            HStack(spacing: 10) {
+            ForEach(plan.rules, id: \.self) { Label($0, systemImage: "leaf").font(.subheadline).foregroundStyle(Palette.soft) }
+            SideBySide {
                 Button("Add food", systemImage: "plus") { show(.meal(key)) }.buttonStyle(.glass)
                 Spacer()
                 Toggle("Stuck to my plan", isOn: .init(get: { log.dietKept == true }, set: { v in
@@ -212,7 +228,7 @@ struct DayCards: View {
         Card(title: "Photos", kind: .photo, done: log.isDone(.photo)) {
             HStack(spacing: 12) {
                 photo("Progress", log.progressPhoto, .progress)
-                photo("Outfit", log.outfitPhoto, .outfit)
+                if store.settings.outfitPhotos { photo("Outfit", log.outfitPhoto, .outfit) }
             }
         }
     }
@@ -234,15 +250,15 @@ struct DayCards: View {
 
     private func reading(_ log: DayLog) -> some View {
         Card(title: "Reading", kind: .reading, done: log.isDone(.reading)) {
-            HStack {
+            SideBySide {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(log.pagesTotal) of \(log.goals.pages) pages").font(.title3.weight(.semibold))
+                    Text("\(log.readTotal) of \(log.goals.readGoal) \(log.goals.readUnit)").font(.title3.weight(.semibold))
                     if let b = store.books.first(where: { b in b.id == log.reading.last?.bookID }) ?? store.books.first(where: { $0.finishedOn == nil }) {
                         Text(b.title).font(.subheadline).foregroundStyle(Palette.soft).lineLimit(1)
                     }
                 }
                 Spacer()
-                Button("Log pages") { show(.reading(key)) }.buttonStyle(.glass)
+                Button(log.goals.readMinutes == nil ? "Log pages" : "Log reading") { show(.reading(key)) }.buttonStyle(.glass)
             }
             if key == store.today && !store.books.contains(where: { $0.finishedOn == nil }) {
                 Button("Find a book", systemImage: "books.vertical") { Feedback.play(.tap); router.openBooks() }.buttonStyle(.glass)
@@ -261,7 +277,7 @@ struct DayCards: View {
                     } label: {
                         VStack(spacing: 6) {
                             Image(systemName: m.symbol).font(.title2).symbolRenderingMode(.hierarchical).frame(height: 28)
-                            Text(m.label).font(.subheadline.weight(.medium))
+                            Text(store.settings.name(m)).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .foregroundStyle(on ? Palette.card : m.color)
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -275,8 +291,8 @@ struct DayCards: View {
 
     private func weight(_ log: DayLog) -> some View {
         Card(title: "Weight", done: log.weight != nil) {
-            HStack {
-                Text(log.weight.map { "\($0.lbs) lb" } ?? "Not logged").font(.title3.weight(.semibold))
+            SideBySide {
+                Text(log.weight.map(store.settings.bodyUnit.text) ?? "Not logged").font(.title3.weight(.semibold))
                     .foregroundStyle(log.weight == nil ? Palette.soft : Palette.ink)
                 Spacer()
                 Button(log.weight == nil ? "Weigh in" : "Change") { show(.weight(key)) }.buttonStyle(.glass)

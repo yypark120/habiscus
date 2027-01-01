@@ -62,10 +62,25 @@ final class Router {
     }
 }
 
+extension EnvironmentValues {
+    /// The light on the hill right now.
+    @Entry var daypart = Daypart.midday
+}
+
 struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var scheme
+    @State private var sun = RootView.now
+    private static var now: Daypart {
+        #if DEBUG
+        if let p = Demo.value("-sun").flatMap(Daypart.init) { return p }
+        #endif
+        return .at(Date())
+    }
+
+    private var look: Look { store.settings.appearance }
 
     var body: some View {
         @Bindable var router = router
@@ -83,11 +98,14 @@ struct RootView: View {
         .alert("Something went wrong", isPresented: .init(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } })) {} message: {
             Text(store.saveError ?? "")
         }
+        .environment(\.daypart, look == .sun ? sun : sun.fitting(dark: look == .phone ? scheme == .dark : look == .dark))
+        .preferredColorScheme(look == .phone ? nil : look == .sun ? (sun == .night ? .dark : .light) : look == .dark ? .dark : .light)
+        .onChange(of: router.tab) { Feedback.play(.tap) }
         .onChange(of: phase, initial: true) { _, p in
-            if p == .active { store.refreshDay(); Notifier.reschedule(store) }
+            if p == .active { Feedback.ready(); sun = Self.now; store.refreshDay(); Notifier.reschedule(store) }
         }
-        .task { // notices the day turning over while the app is open
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); store.refreshDay() }
+        .task { // notices the day turning over and the light changing while the app is open
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); store.refreshDay(); withAnimation(.easeInOut(duration: 2)) { sun = Self.now } }
         }
     }
 }

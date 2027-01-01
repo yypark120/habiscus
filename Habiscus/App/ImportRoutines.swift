@@ -30,7 +30,7 @@ struct ImportRoutines: View {
                     }
                     if let before { Button("Undo tidy up", systemImage: "arrow.uturn.backward") { text = before; self.before = nil } }
                     if !text.isEmpty { Button("Clear", role: .destructive) { text = ""; before = nil; note = nil } }
-                } header: { Text("Your plan") } footer: { Text("Put each workout's name on its own line above its exercises.") }
+                } header: { Text("Your plan") } footer: { Text("Put each workout's name on its own line above its exercises. Habiscus doesn't check whether a plan is safe for you.") }
 
                 ForEach(Array(found.routines.enumerated()), id: \.offset) { _, r in
                     Section {
@@ -50,7 +50,7 @@ struct ImportRoutines: View {
                     } footer: { if replace { Text("Replaces your current routines and week.") } }
                 }
             }
-            .scrollContentBackground(.hidden).background(Palette.page)
+            .formPage()
             .navigationTitle("Import a plan").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

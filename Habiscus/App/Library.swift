@@ -12,6 +12,10 @@ struct BooksPage: View {
     var body: some View {
         let s = store.settings, now = store.books.filter { $0.finishedOn == nil }, done = store.books.filter { $0.finishedOn != nil }.sorted { $0.finishedOn! > $1.finishedOn! }
         let blank = s.interests.isEmpty && !store.books.contains { ($0.topics ?? BookPicker.find($0.title)?.topics) != nil }
+        if let n = s.bookGoal {
+            let got = done.filter { $0.finishedOn! >= s.start && $0.readBefore != true }.count
+            Card(title: "\(got) of \(n) \(n == 1 ? "book" : "books")", done: got >= n) { Meter(value: Double(got) / Double(n), tint: TaskKind.reading.color) }
+        }
         Card(title: "Reading now") {
             if now.isEmpty { Text("Nothing yet. Pick one below or add your own.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(now) { b in
@@ -121,13 +125,17 @@ struct InterestsForm: View {
                 }
             }
             Section {
+                Toggle("Set a book goal", isOn: .init(get: { store.settings.bookGoal != nil }, set: { on in store.updateSettings { $0.bookGoal = on ? 3 : nil } }))
+                if let n = store.settings.bookGoal { Stepper("\(n) \(n == 1 ? "book" : "books") in 75 days", value: .init(get: { n }, set: { v in store.updateSettings { $0.bookGoal = v } }), in: 1...75) }
+            }
+            Section {
                 Toggle("Nonfiction only", isOn: store.bind(\.nonfictionOnly))
                 if !store.settings.passedBooks.isEmpty {
                     Button("Bring back \(store.settings.passedBooks.count) I turned down") { store.updateSettings { $0.passedBooks = [] } }
                 }
             }
         }
-        .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Book interests").navigationBarTitleDisplayMode(.inline)
+        .formPage().navigationTitle("Book interests").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -151,7 +159,7 @@ struct BookEditor: View {
                 }
                 Section { Button("Delete book", role: .destructive) { removing = true } }
             }
-            .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Book").navigationBarTitleDisplayMode(.inline)
+            .formPage().navigationTitle("Book").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { store.saveBook(book); dismiss() }.disabled(book.title.trimmingCharacters(in: .whitespaces).isEmpty) }

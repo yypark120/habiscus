@@ -16,14 +16,14 @@ enum Palette {
     static let card = Color(0xFBFCF5, 0x1C2821)
     static let ink = Color(0x24352A, 0xE9F0E2)
     static let soft = Color(0x5A6B5C, 0xA3B3A2)
-    static let moss = Color(0x3F7A45, 0x8CC98A)
+    static let moss = Color(0x3B7241, 0x8CC98A)
     static let well = Color(0xE1EAD2, 0x2A392F)
-    static let water = Color(0x2F84A8, 0x6DC0DE)
-    static let clay = Color(0xB4593A, 0xE99A78)
-    static let sun = Color(0xB07A12, 0xF0C65C)
+    static let water = Color(0x276D8B, 0x6DC0DE)
+    static let clay = Color(0xA04F34, 0xE99A78)
+    static let sun = Color(0x885E0E, 0xF0C65C)
     static let plum = Color(0x83517D, 0xCD9CC6)
     static let bark = Color(0x95562C, 0xE2A470)
-    static let pear = Color(0x6A8A1F, 0xC3DA62)
+    static let pear = Color(0x556F19, 0xC3DA62)
     static let stone = Color(0x5B6870, 0xAEBCC6)
     /// Text over the hill.
     static let sky = Color(0x1E3A33, 0xF1F5E8)
@@ -64,7 +64,7 @@ struct Card<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.card, in: .rect(cornerRadius: 26))
         .overlay(alignment: .topTrailing) {
-            if let kind { Critter(kind: kind, awake: done, lively: true).frame(width: 96, height: 96).offset(x: -6, y: -36).allowsHitTesting(false) }
+            if let kind { PlayfulCritter(kind: kind, awake: done, size: 96).offset(x: -6, y: -36) }
         }
         .animation(.snappy, value: done)
     }

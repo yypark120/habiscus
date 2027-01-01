@@ -13,6 +13,7 @@ struct EatView: View {
     @State private var ranking: [(hall: DiningHall, plate: Plate)] = []
     @State private var checking = false
     @State private var adding = false
+    @Environment(\.dynamicTypeSize) private var type
 
     private var menu: [HallMeal] { dining.menus[date]?[hall]?.meals ?? [] }
     private var items: [FoodItem] { menu.first { $0.name == meal }?.items ?? [] }
@@ -22,7 +23,7 @@ struct EatView: View {
     private var aim: MealAim { aim(for: menu) }
     private func aim(for menu: [HallMeal]) -> MealAim {
         let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        return MealPlanner.aim(for: meal, served: menu.map(\.name), eaten: eaten, targets: store.targets, minuteNow: isToday ? c.hour! * 60 + c.minute! : nil)
+        return MealPlanner.aim(for: meal, served: menu.map(\.name), eaten: eaten, targets: store.targets, minuteNow: isToday ? c.hour! * 60 + c.minute! : nil, plan: store.settings.food)
     }
 
     var body: some View {
@@ -37,6 +38,7 @@ struct EatView: View {
                 }
                 VStack(spacing: 14) {
                     today
+                    if store.settings.food.menus {
                     where_
                     if dining.loading && menu.isEmpty {
                         ProgressView("Getting the menu").frame(maxWidth: .infinity).padding(40)
@@ -46,7 +48,8 @@ struct EatView: View {
                         halls
                         everything
                     }
-                    Text("Nutrition is per serving, as published by Michigan Dining. Kitchens vary, so treat it as an estimate.").font(.footnote).foregroundStyle(Palette.soft)
+                    }
+                    HealthNote(!store.settings.food.menus ? "Targets are general guidelines, not medical advice." : "Targets are general guidelines, not medical advice. Nutrition is per serving, as published by Michigan Dining. Kitchens vary, so treat it as an estimate.")
                 }
                 .foregroundStyle(Palette.ink).padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -55,7 +58,7 @@ struct EatView: View {
             #endif
             .ignoresSafeArea(edges: .top).background(Palette.page)
             .navigationTitle("Eat").toolbarVisibility(.hidden, for: .navigationBar)
-            .refreshable { await dining.load([hall], date: date, fresh: true); replan() }
+            .refreshable { guard store.settings.food.menus else { return }; await dining.load([hall], date: date, fresh: true); replan() }
         }
         .onAppear {
             guard date.isEmpty else { return }
@@ -65,8 +68,8 @@ struct EatView: View {
             #endif
         }
         .onChange(of: store.today) { _, d in date = d }
-        .task(id: "\(date)|\(hall.rawValue)") {
-            guard !date.isEmpty else { return }
+        .task(id: "\(date)|\(hall.rawValue)|\(store.settings.food.menus)") {
+            guard !date.isEmpty, store.settings.food.menus else { return }
             ranking = []
             await dining.load([hall], date: date)
             if !Task.isCancelled { replan(chooseMeal: true) }
@@ -91,7 +94,7 @@ struct EatView: View {
     private func replan(chooseMeal: Bool = false) {
         if chooseMeal || !menu.contains(where: { $0.name == meal }) {
             let hour = Calendar.current.component(.hour, from: Date())
-            let next = menu.filter { m in !eaten.contains { $0.slot == m.name } }.map(\.name)
+            let next = menu.filter { m in store.settings.food.has(m.name) && !eaten.contains { $0.slot == m.name } }.map(\.name)
             let guess = !isToday ? next.first : hour < 11 ? next.first : hour < 15 ? next.first { $0 != "Breakfast" } : next.last
             meal = guess ?? menu.last?.name ?? ""
         }
@@ -104,34 +107,37 @@ struct EatView: View {
     // MARK: Sections
 
     private var today: some View {
-        let t = store.targets, log = store.log(date), left = t.calories - log.caloriesTotal, carbs = log.carbsTotal
+        let t = store.targets, log = store.log(date), plan = store.settings.food, left = t.calories - log.caloriesTotal
+        let tints: [Nutrient: Color] = [.protein: Palette.moss, .carbs: Palette.sun, .fat: Palette.clay, .fiber: Palette.plum, .sugar: Palette.stone, .sodium: Palette.water]
         return Card(title: isToday ? "Today" : date.isEmpty ? "" : date.dayTitle) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text("\(abs(left))").font(.title.bold()).contentTransition(.numericText(value: Double(left)))
-                Text(left >= 0 ? "cal left of \(t.calories)" : "cal over \(t.calories)").foregroundStyle(Palette.soft)
+            if plan.track.contains(.calories) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(abs(left))").font(.title.bold()).contentTransition(.numericText(value: Double(left)))
+                    Text(left >= 0 ? "cal left of \(t.calories)" : "cal over \(t.calories)").foregroundStyle(Palette.soft)
+                }
+                Meter(value: Double(log.caloriesTotal) / Double(t.calories), tint: TaskKind.diet.color)
             }
-            Meter(value: Double(log.caloriesTotal) / Double(t.calories), tint: TaskKind.diet.color)
-            HStack(alignment: .firstTextBaseline) {
-                Text("Protein").font(.subheadline.weight(.medium)); Spacer()
-                Text("\(Int(log.proteinTotal)) of \(t.protein) g").font(.subheadline).foregroundStyle(Palette.soft)
+            ForEach(plan.track.filter { $0 != .calories }) { n in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(n == .carbs && plan.netCarbs ? "Net carbs" : n.label).font(.subheadline.weight(.medium)); Spacer()
+                    Text(store.progress(n, log) + (n.isLimit && t.amount(n) != nil ? " max" : "")).font(.subheadline).foregroundStyle(Palette.soft)
+                }
+                if let goal = t.amount(n) {
+                    let now = n == .carbs && plan.netCarbs ? max(0, log.total(.carbs) - log.total(.fiber)) : log.total(n)
+                    Meter(value: now / Double(max(goal, 1)), tint: tints[n] ?? Palette.moss)
+                }
             }
-            Meter(value: log.proteinTotal / Double(t.protein), tint: Palette.moss)
-            HStack(alignment: .firstTextBaseline) {
-                Text("Carbs").font(.subheadline.weight(.medium)); Spacer()
-                Text("\(Int(carbs)) of \(t.carbs) g max").font(.subheadline).foregroundStyle(Palette.soft)
+            if plan.track.isEmpty { Text(log.meals.isEmpty ? "Nothing logged yet" : log.meals.map(\.name).joined(separator: ", ")).foregroundStyle(Palette.soft) }
+            (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
+                if isToday && (!menu.isEmpty || !plan.menus) { Button(plan.menus ? "Ate something else" : "Add food", systemImage: "plus") { adding = true } }
+                NavigationLink { FoodPlanForm() } label: { Label("Food plan", systemImage: "slider.horizontal.3") }
             }
-            Meter(value: carbs / Double(max(t.carbs, 1)), tint: Palette.sun)
-            HStack(alignment: .firstTextBaseline) {
-                Text("Fiber").font(.subheadline.weight(.medium)); Spacer()
-                Text("\(Int(log.fiberTotal)) of \(t.fiber) g").font(.subheadline).foregroundStyle(Palette.soft)
-            }
-            Meter(value: log.fiberTotal / Double(max(t.fiber, 1)), tint: Palette.plum)
-            if isToday && !menu.isEmpty { Button("Ate something else", systemImage: "plus") { adding = true }.buttonStyle(.glass) }
+            .buttonStyle(.glass)
         }
     }
 
     private var where_: some View {
-        HStack {
+        SideBySide(spacing: 8) {
             Label("Dining hall", systemImage: "building.2.fill").font(.subheadline.weight(.medium)).foregroundStyle(Palette.soft)
             Spacer()
             Picker("Dining hall", selection: $hall) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } }.pickerStyle(.menu).fixedSize()
@@ -160,7 +166,9 @@ struct EatView: View {
     private var suggestion: some View {
         let a = aim, t = plate.total
         return Card(title: logged ? "\(meal), logged" : "Your \(meal.lowercased())", done: logged) {
-            Text("Aim for about \(Int(a.calories)) cal and \(Int(a.protein)) g protein, with no more than \(Int(a.carbs)) g carbs.").font(.subheadline).foregroundStyle(Palette.soft)
+            let plan = store.settings.food
+            let goals = [plan.track.contains(.calories) ? "about \(Int(a.calories)) cal" : nil, plan.track.contains(.protein) ? "\(Int(a.protein)) g protein" : nil, plan.track.contains(.carbs) ? "no more than \(Int(a.carbs)) g \(plan.netCarbs ? "net carbs" : "carbs")" : nil].compactMap { $0 }
+            if !goals.isEmpty { Text("Aim for " + goals.formatted(.list(type: .and)) + ".").font(.subheadline).foregroundStyle(Palette.soft) }
             if plate.items.isEmpty { Text("Nothing here fits the plan. Add dishes from the full menu below.") }
             ForEach(plate.items) { i in
                 FoodRow(food: i.food, servings: i.servings) { n in
@@ -171,11 +179,14 @@ struct EatView: View {
                 Divider()
             }
             if !plate.items.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(Int(t.calories.rounded())) cal").font(.title2.bold()).contentTransition(.numericText(value: t.calories))
-                    Text("\(Int(t.protein)) g protein · \(Int(t.carbs)) g carbs · \(Int(t.fiber)) g fiber").font(.subheadline.weight(.medium))
+                let small: [Nutrient] = [.fat, .sugar, .sodium]
+                if !plan.track.isEmpty { VStack(alignment: .leading, spacing: 6) {
+                    if plan.track.contains(.calories) { Text("\(Int(t.calories.rounded())) cal").font(.title2.bold()).contentTransition(.numericText(value: t.calories)) }
+                    Text(plan.text(t, only: [.protein, .carbs, .fiber] + small.filter(plan.track.contains))).font(.subheadline.weight(.medium))
                     Text("\(Int(t.fat)) g fat · \(Int(t.sugar)) g sugar · \(Int(t.satFat)) g saturated fat · \(Int(t.sodium)) mg sodium").font(.footnote).foregroundStyle(Palette.soft)
-                }
+                } }
+                if t.calories < a.calories * 0.7, plan.track.contains(.calories) { Text("This is light for your goal. Add a dish from the full menu.").font(.footnote).foregroundStyle(Palette.soft) }
+                if !plan.diets.isEmpty { Text("Chosen from Michigan Dining's labels. Ask the staff about certification or cross-contact.").font(.footnote).foregroundStyle(Palette.soft) }
                 HStack(spacing: 10) {
                     Button { log(t) } label: { Text(logged ? "Log again" : isToday ? "I ate this" : "Only for today").frame(maxWidth: .infinity).padding(.vertical, 4) }
                         .buttonStyle(MainButton()).disabled(!isToday)
@@ -191,7 +202,7 @@ struct EatView: View {
     }
 
     private func log(_ t: Nutrition) {
-        store.update(date) { $0.meals.append(Meal(name: plate.title, calories: Int(t.calories.rounded()), protein: t.protein, carbs: t.carbs, fat: t.fat, fiber: t.fiber, slot: meal)) }
+        store.update(date) { $0.meals.append(Meal(name: plate.title, calories: Int(t.calories.rounded()), protein: t.protein, carbs: t.carbs, fat: t.fat, fiber: t.fiber, sugar: t.sugar, sodium: t.sodium, slot: meal)) }
         Feedback.play(.tap)
     }
 
@@ -211,7 +222,7 @@ struct EatView: View {
                             Text(r.plate.title).font(.footnote).foregroundStyle(Palette.soft).multilineTextAlignment(.leading)
                         }
                         Spacer()
-                        Text("\(Int(r.plate.total.calories)) cal\n\(Int(r.plate.total.protein)) g").font(.footnote).multilineTextAlignment(.trailing).foregroundStyle(Palette.soft)
+                        Text(store.settings.food.text(r.plate.total, only: [.calories, .protein]).replacingOccurrences(of: " · ", with: "\n")).font(.footnote).multilineTextAlignment(.trailing).foregroundStyle(Palette.soft)
                     }
                     .contentShape(.rect)
                 }
@@ -258,6 +269,8 @@ struct FoodRow: View {
     var servings: Double
     var set: (Double) -> Void
     @State private var open = false
+    @Environment(Store.self) private var store
+    private var plan: FoodPlanSettings { store.settings.food }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -265,7 +278,7 @@ struct FoodRow: View {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(food.name).fontWeight(.medium)
-                        Text(food.hasFacts ? "\(Int(food.calories)) cal · \(Int(food.protein)) g protein · \(Int(food.carbs)) g carbs · \(Int(food.fiber)) g fiber\nper \(food.serving)" : "No nutrition facts published")
+                        Text((food.hasFacts ? [plan.text(food.facts), "per \(food.serving)"].filter { !$0.isEmpty }.joined(separator: "\n") : "No nutrition facts published") + (MealPlanner.allowed(food, plan: plan) ? "" : "\nNot on your plan"))
                             .font(.footnote).foregroundStyle(Palette.soft)
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
@@ -282,7 +295,7 @@ struct FoodRow: View {
                 }
             }
             if open && food.hasFacts {
-                Text("\(Int(food.sugar)) g sugar · \(Int(food.fat)) g fat · \(Int(food.satFat)) g saturated\n\(Int(food.sodium)) mg sodium" + (food.allergens.isEmpty ? "" : "\nContains: " + food.allergens.joined(separator: ", ")))
+                Text((plan.track.isEmpty ? "" : "\(Int(food.sugar)) g sugar · \(Int(food.fat)) g fat · \(Int(food.satFat)) g saturated\n\(Int(food.sodium)) mg sodium\n") + (food.allergens.isEmpty ? "" : "Contains: " + food.allergens.joined(separator: ", ")))
                     .font(.footnote).foregroundStyle(Palette.soft)
             }
         }
@@ -290,56 +303,5 @@ struct FoodRow: View {
     private func step(_ icon: String, _ label: String, _ n: Double) -> some View {
         Button(label, systemImage: icon) { Feedback.play(.rustle); set(n) }
             .labelStyle(.iconOnly).font(.subheadline.bold()).frame(width: 36, height: 36).background(Palette.well, in: .circle).buttonStyle(.plain)
-    }
-}
-
-struct FoodPlanForm: View {
-    @Environment(Store.self) private var store
-    @State private var word = ""
-    var body: some View {
-        let t = store.targets
-        Form {
-            Section {
-                LabeledContent("Eat each day", value: "\(t.calories) cal")
-                LabeledContent("Protein", value: "\(t.protein) g")
-                LabeledContent("Fiber", value: "at least \(t.fiber) g")
-                LabeledContent("Carbs and fat", value: "up to \(t.carbs) g and about \(t.fat) g")
-                LabeledContent("Estimated burn", value: "\(t.burn) cal")
-                LabeledContent("Expected loss", value: "about \(t.poundsPerWeek.lbs) lb a week")
-            } footer: {
-                if t.holding { Text("Your weight is already low for your height, so there's no cut.") }
-                else if t.floored { Text("Held at your resting burn, so this is less than the cut you chose.") }
-            }
-            Section {
-                Picker("Activity", selection: store.bind(\.food.activity)) {
-                    Text("Mostly sitting, light workouts").tag(1.35)
-                    Text("Two workouts, one easy").tag(1.5)
-                    Text("Two hard workouts, lots of walking").tag(1.65)
-                }
-                Picker("Carbs", selection: store.bind(\.food.carbShare)) {
-                    Text("Balanced, 45%").tag(0.45); Text("Lower, 35%").tag(0.35); Text("Low, 25%").tag(0.25)
-                }
-                Picker("Daily cut", selection: store.bind(\.food.deficit)) {
-                    Text("None, hold weight").tag(0); Text("300 cal, gentle").tag(300); Text("500 cal, steady").tag(500); Text("650 cal, faster").tag(650); Text("800 cal, fast").tag(800)
-                }
-            }
-            Section {
-                Toggle("Leave out sweets", isOn: store.bind(\.food.skipSweets))
-                Toggle("Less oil", isOn: store.bind(\.food.lessOil))
-            }
-            Section { Picker("Main dining hall", selection: store.bind(\.food.hall)) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } } }
-            Section {
-                ForEach(store.settings.food.avoid, id: \.self) { Text($0) }
-                    .onDelete { set in store.updateSettings { $0.food.avoid.remove(atOffsets: set) } }
-                TextField("Add a food or allergen", text: $word).onSubmit {
-                    let w = word.trimmingCharacters(in: .whitespaces).lowercased()
-                    if !w.isEmpty, !store.settings.food.avoid.contains(w) { store.updateSettings { $0.food.avoid.append(w) } }
-                    word = ""
-                }
-            } header: { Text("Never suggest") } footer: {
-                Text("For an allergy, check the label at the hall too.")
-            }
-        }
-        .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Food plan")
     }
 }

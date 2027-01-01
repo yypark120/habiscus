@@ -1,5 +1,6 @@
-// Renders Habiscus's creatures, hillside and app icon by day and by moonlight. Run through tools/render_art.sh.
-// Usage: art [quality 0.1...1] [creatures|hill|all]
+// Renders Habiscus's creatures, hillside and app icon at four times of day. Run through tools/render_art.sh.
+// Usage: art [quality 0.1...1] [creatures|hill|icons|all] [times, such as 2,3]
+// Times: 0 midday, 1 night, 2 morning, 3 evening.
 import AppKit
 import Metal
 import simd
@@ -83,6 +84,14 @@ func render(_ p0: Params, _ mesh: Mesh, samples: Int) -> CGImage {
 func save(_ i: CGImage, _ path: String) { try! NSBitmapImageRep(cgImage: i).representation(using: path.hasSuffix("jpg") ? .jpeg : .png, properties: [.compressionFactor: 0.9])!.write(to: URL(fileURLWithPath: path)) }
 func canvas(_ w: Int, _ h: Int, _ draw: (CGContext) -> Void) -> CGImage { let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!; c.interpolationQuality = .high; draw(c); return c.makeImage()! }
 let assets = "Habiscus/Assets.xcassets"
+/// Morning and evening are separate images. Midday and night share one that switches with light and dark mode.
+func store(_ name: String, _ i: [Int: CGImage], _ ext: String) {
+    if let day = i[0], let night = i[1] { store(name, day, night, ext) }
+    for (n, part) in [(2, "morning"), (3, "evening")] { if let im = i[n] {
+        let d = "\(assets)/\(name)-\(part).imageset"; try! FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true); save(im, "\(d)/\(part).\(ext)")
+        try! #"{"images":[{"filename":"\#(part).\#(ext)","idiom":"universal"}],"info":{"author":"xcode","version":1}}"#.write(toFile: "\(d)/Contents.json", atomically: true, encoding: .utf8)
+    } }
+}
 func store(_ name: String, _ day: CGImage, _ night: CGImage, _ ext: String) {
     let d = "\(assets)/\(name).imageset"; try? FileManager.default.removeItem(atPath: d); try! FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
     save(day, "\(d)/day.\(ext)"); save(night, "\(d)/night.\(ext)")
@@ -92,22 +101,23 @@ func store(_ name: String, _ day: CGImage, _ night: CGImage, _ ext: String) {
 @main struct Main { static func main() {
     let q = CommandLine.arguments.count > 1 ? Float(CommandLine.arguments[1])! : 1, part = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "all"
     let kinds = ["water", "main", "outdoor", "diet", "reading", "photo"], t0 = Date()
+    let times = CommandLine.arguments.count > 3 ? CommandLine.arguments[3].split(separator: ",").compactMap { Int($0) } : [0, 1, 2, 3]
     if part == "all" || part == "creatures" {
-        var all: [[CGImage]] = [[], [], [], []]
+        var all: [[CGImage]] = Array(repeating: [], count: times.count * 2)
         for (k, name) in kinds.enumerated() { for s in 0...1 {
             let m = tuft(k, asleep: s == 1), px = Int32(480 * max(q, 0.6))
-            let i = (0...1).map { n in render(Params(w: px, h: px, kind: Int32(k), asleep: Int32(s), night: Int32(n)), m, samples: Int(320 * q)) }
-            if q >= 1 { store("\(name)-\(s == 0 ? "awake" : "asleep")", i[0], i[1], "png") }
-            all[s].append(i[0]); all[2 + s].append(i[1])
+            let i = Dictionary(uniqueKeysWithValues: times.map { n in (n, render(Params(w: px, h: px, kind: Int32(k), asleep: Int32(s), night: Int32(n)), m, samples: Int(320 * q))) })
+            if q >= 1 { store("\(name)-\(s == 0 ? "awake" : "asleep")", i, "png") }
+            for (j, n) in times.enumerated() { all[j * 2 + s].append(i[n]!) }
         }; print(name, Int(Date().timeIntervalSince(t0)), "s") }
-        save(canvas(1680, 1120) { c in for (r, row) in all.enumerated() { c.setFillColor(NSColor(srgbRed: r < 2 ? 0.47 : 0.10, green: r < 2 ? 0.64 : 0.21, blue: r < 2 ? 0.29 : 0.20, alpha: 1).cgColor); c.fill(.init(x: 0, y: (3 - r) * 280, width: 1680, height: 280))
-            for (i, im) in row.enumerated() { c.draw(im, in: .init(x: i * 280, y: (3 - r) * 280, width: 280, height: 280)) } } }, "build/cast.png")
+        save(canvas(1680, all.count * 280) { c in for (r, row) in all.enumerated() { c.setFillColor((times[r / 2] == 1 ? NSColor(srgbRed: 0.10, green: 0.21, blue: 0.20, alpha: 1) : NSColor(srgbRed: 0.47, green: 0.64, blue: 0.29, alpha: 1)).cgColor); c.fill(.init(x: 0, y: (all.count - 1 - r) * 280, width: 1680, height: 280))
+            for (i, im) in row.enumerated() { c.draw(im, in: .init(x: i * 280, y: (all.count - 1 - r) * 280, width: 280, height: 280)) } } }, "build/cast.png")
     }
     if part == "all" || part == "hill" {
         let m = hill(), w = Int32(1290 * max(q, 0.5)), h = Int32(1524 * max(q, 0.5))
-        let i = (0...1).map { n in render(Params(w: w, h: h, night: Int32(n), backdrop: 1), m, samples: Int(200 * q)) }
-        if q >= 1 { store("hill", i[0], i[1], "jpg") }
-        save(i[0], "build/hill-day.png"); save(i[1], "build/hill-night.png"); print("hill", Int(Date().timeIntervalSince(t0)), "s")
+        let i = Dictionary(uniqueKeysWithValues: times.map { n in (n, render(Params(w: w, h: h, night: Int32(n), backdrop: 1), m, samples: Int(200 * q))) })
+        if q >= 1 { store("hill", i, "jpg") }
+        for (n, im) in i { save(im, "build/hill-\(["day", "night", "morning", "evening"][n]).png") }; print("hill", Int(Date().timeIntervalSince(t0)), "s")
     }
     // App icons: each creature on the hill. The pear is the one the app starts with.
     if part == "all" || part == "icons" {

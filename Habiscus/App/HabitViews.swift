@@ -156,7 +156,7 @@ struct HabitsForm: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Habits")
+        .formPage().navigationTitle("Habits")
         .toolbar { if mine.count > 1 { EditButton() } }
         .sheet(item: $editing) { HabitEditor(habit: $0).fontDesign(.rounded).tint(Palette.moss) }
     }
@@ -213,7 +213,7 @@ struct HabitEditor: View {
                 }
                 if existing { Section { Button("Delete habit", role: .destructive) { deleting = true } } }
             }
-            .scrollContentBackground(.hidden).background(Palette.page)
+            .formPage()
             .navigationTitle(existing ? "Edit habit" : "New habit").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -307,16 +307,7 @@ struct HabitEditor: View {
             switch h.frequency {
             case .daily: EmptyView()
             case .weekdays(let days):
-                HStack(spacing: 6) {
-                    ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { d in
-                        let on = days.contains(d)
-                        Button { Feedback.play(.rustle); h.frequency = .weekdays(on ? days.filter { $0 != d } : (days + [d]).sorted()) } label: {
-                            Text(Day.calendar.veryShortWeekdaySymbols[d - 1]).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 38)
-                                .foregroundStyle(on ? Palette.card : Palette.ink).background(on ? h.tint.color : Palette.well, in: .circle)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel(Day.calendar.weekdaySymbols[d - 1]).accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
+                WeekdayPicker(days: .init(get: { days }, set: { h.frequency = .weekdays($0) }), tint: h.tint.color)
             case .everyDays(let n): Stepper(h.frequencyText, value: .init(get: { n }, set: { h.frequency = .everyDays($0) }), in: 2...30)
             case .perWeek(let n): Stepper(h.frequencyText, value: .init(get: { n }, set: { h.frequency = .perWeek($0) }), in: 1...7)
             }

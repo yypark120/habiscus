@@ -122,7 +122,7 @@ final class CoreTests: XCTestCase {
             hist = hist.map { .init(daysAgo: $0.daysAgo + 1, plan: $0.plan) } + [.init(daysAgo: 1, plan: WorkoutPicker.parse(r))]
         }
         XCTAssertEqual(names, ["Full Body A", "Full Body B", "Full Body C", "Full Body A", "Full Body B"])
-        let total = WorkoutPicker.run.exercises.reduce(0) { $0 + Int($1.detail.prefix { $0.isNumber })! }
+        let total = WorkoutPicker.outdoorStart(.run, active: 30, goal: 45, morning: true).exercises.reduce(0) { $0 + Int($1.detail.prefix { $0.isNumber })! }
         XCTAssertEqual(total, Goals().minutes)
     }
     func testWaterUnits() {

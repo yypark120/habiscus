@@ -4,6 +4,8 @@ import SwiftUI
 struct JourneyView: View {
     enum Page: String, CaseIterable { case days = "Days", lapse = "Timelapse", weight = "Weight", books = "Books" }
     @Environment(Router.self) private var router
+    @Environment(Store.self) private var store
+    private var pages: [Page] { Page.allCases.filter { $0 != .weight || store.settings.isShown(.weight) } }
 
     private var cast: [HillHeader<EmptyView>.Actor] {
         switch router.journey {
@@ -25,7 +27,7 @@ struct JourneyView: View {
             ScrollView {
                 HillHeader(title: "Journey", cast: cast)
                 VStack(spacing: 16) {
-                    Picker("View", selection: $router.journey) { ForEach(Page.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                    Picker("View", selection: $router.journey) { ForEach(pages, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
                     switch router.journey {
                     case .days: DaysPage()
                     case .lapse: TimelapsePage()
@@ -35,6 +37,7 @@ struct JourneyView: View {
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
+            .onChange(of: pages, initial: true) { if !pages.contains(router.journey) { router.journey = .days } }
             .ignoresSafeArea(edges: .top).background(Palette.page)
             .navigationTitle("Journey").toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { DayDetail(key: $0) }
@@ -110,22 +113,22 @@ private struct TimelapsePage: View {
     @AppStorage("lapseSpeed") private var fps = 4
 
     var body: some View {
-        let path: KeyPath<DayLog, String?> = outfit ? \.outfitPhoto : \.progressPhoto
+        let path: KeyPath<DayLog, String?> = outfit && store.settings.outfitPhotos ? \.outfitPhoto : \.progressPhoto
         let frames = store.days.values.filter { $0[keyPath: path] != nil }.sorted { $0.key < $1.key }
         let i = min(Int(at.rounded()), max(frames.count - 1, 0))
         VStack(spacing: 14) {
-            Picker("Photos", selection: $outfit) { Text("Progress").tag(false); Text("Outfits").tag(true) }.pickerStyle(.segmented)
+            if store.settings.outfitPhotos { Picker("Photos", selection: $outfit) { Text("Progress").tag(false); Text("Outfits").tag(true) }.pickerStyle(.segmented) }
             if frames.isEmpty {
                 Nobody(title: "No photos yet", kind: .photo, text: "Each day's photo becomes a frame here.")
             } else {
                 let d = frames[i]
                 Color.clear.aspectRatio(3 / 4, contentMode: .fit)
-                    .overlay { StoredPhoto(name: d[keyPath: path], maxPixels: 1200) }
+                    .overlay { StoredPhoto(name: d[keyPath: path], maxPixels: 1200).accessibilityLabel("\(outfit ? "Outfit" : "Progress") photo") }
                     .clipShape(.rect(cornerRadius: 26))
                     .overlay(alignment: .bottomLeading) {
                         VStack(alignment: .leading) {
                             Text(Challenge.number(for: d.key, settings: store.settings, days: store.days).map { "Day \($0)" } ?? "Before day 1").font(.headline)
-                            Text([d.key.dayTitle, d.weight.map { "\($0.lbs) lb" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
+                            Text([d.key.dayTitle, store.settings.isShown(.weight) ? d.weight.map(store.settings.bodyUnit.text) : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
                         }
                         .monospacedDigit().padding(.horizontal, 16).padding(.vertical, 10).glassEffect(.regular, in: .rect(cornerRadius: 18)).padding(12)
                     }
@@ -133,7 +136,7 @@ private struct TimelapsePage: View {
                     HStack(spacing: 14) {
                         Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") {
                             if !playing, i == frames.count - 1 { at = 0 }
-                            playing.toggle()
+                            Feedback.play(.tap); playing.toggle()
                         }
                         .labelStyle(.iconOnly).buttonStyle(MainButton()).buttonBorderShape(.circle).controlSize(.large)
                         Slider(value: $at, in: 0...Double(frames.count - 1), step: 1) { Text("Day") } onEditingChanged: { if $0 { playing = false } }
@@ -142,7 +145,7 @@ private struct TimelapsePage: View {
                 }
             }
         }
-        .onChange(of: outfit) { at = 0; playing = false }
+        .onChange(of: outfit) { Feedback.play(.tap); at = 0; playing = false }
         .onDisappear { playing = false }
         .task(id: playing) {
             while playing, !Task.isCancelled {
@@ -166,19 +169,26 @@ private struct WeightPage: View {
             return Point(date: Day.date(d.key), lb: d.weight!, avg: week.reduce(0, +) / Double(week.count))
         }
         if let last = points.last {
+            let u = store.settings.bodyUnit, goal = store.settings.goalWeight
             let change = last.avg - store.settings.startWeight
             Card(title: "Weekly average") {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(last.avg.lbs) lb").font(.title.bold())
-                    Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(abs(change).lbs) lb since you started").font(.subheadline).foregroundStyle(Palette.soft)
+                    Text(u.text(last.avg)).font(.title.bold())
+                    Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(u.text(abs(change))) since you started").font(.subheadline).foregroundStyle(Palette.soft)
                 }
-                Chart(points) { p in
-                    PointMark(x: .value("Date", p.date), y: .value("Pounds", p.lb)).foregroundStyle(Palette.soft.opacity(0.5)).symbolSize(22)
-                    LineMark(x: .value("Date", p.date), y: .value("Average", p.avg)).foregroundStyle(Palette.moss).lineStyle(.init(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
+                if let goal { Text(abs(last.avg - goal) < 0.5 ? "At your goal of \(u.text(goal))" : "\(u.text(abs(last.avg - goal))) from your goal of \(u.text(goal))").font(.subheadline).foregroundStyle(Palette.soft) }
+                Chart {
+                    if let goal { RuleMark(y: .value("Goal", u.shown(goal))).foregroundStyle(Palette.sun).lineStyle(.init(lineWidth: 2, dash: [6, 5])) }
+                    ForEach(points) { p in
+                    PointMark(x: .value("Date", p.date), y: .value("Weight", u.shown(p.lb))).foregroundStyle(Palette.soft.opacity(0.5)).symbolSize(22)
+                    LineMark(x: .value("Date", p.date), y: .value("Average", u.shown(p.avg))).foregroundStyle(Palette.moss).lineStyle(.init(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
+                    }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge) // date labels run into each other above this
                 .frame(height: 260)
                 Text("Dots are single weigh-ins. The line averages the last seven days.").font(.footnote).foregroundStyle(Palette.soft)
+                HealthNote("Weight moves from day to day for many reasons. This chart is not medical advice.")
             }
         } else {
             Nobody(title: "No weigh-ins yet", kind: .main, text: "Your trend shows up here after the first one.")

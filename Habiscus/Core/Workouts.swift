@@ -15,6 +15,9 @@ enum WorkoutPicker {
     /// A finished main workout from an earlier day.
     struct Past { var daysAgo: Int; var plan: WorkoutPlan }
 
+    /// Every kind the app can pick.
+    static let choices: [Focus] = [.fullBody, .push, .pull, .legs, .cardio, .core, .mobility]
+
     /// Ranked choices for the main workout. Index 0 is the pick; "Something else" steps through the rest.
     /// Rules: never the same strength focus as the last two days, no more than two strength days in a row,
     /// at most four in any seven days, and the second choice always has a different feel from the first.
@@ -45,16 +48,19 @@ enum WorkoutPicker {
     }
 
     /// `easyFirst` puts cardio, mobility and core ahead of strength, for days around your own routines.
-    static func main(history: [Past], variant: Int, equipment: Equipment, easyFirst: Bool = false) -> WorkoutPlan {
-        var focuses = rankedFocuses(history: history)
+    static func main(history: [Past], variant: Int, equipment: Equipment, easyFirst: Bool = false, skip: [Focus] = [], avoid: [String] = []) -> WorkoutPlan {
+        let ranked = rankedFocuses(history: history), kept = ranked.filter { !skip.contains($0) }
+        // If resting one kind leaves nothing you want, fall back to any kind you do want.
+        var focuses = kept.isEmpty ? choices.filter { !skip.contains($0) } : kept
+        if focuses.isEmpty { focuses = ranked }
         if easyFirst { focuses = focuses.filter { !$0.isStrength } + focuses.filter(\.isStrength) }
         let focus = focuses[variant % focuses.count]
         // Going around the list again picks different exercises for the same focus.
-        return build(focus, history: history, equipment: equipment, shift: variant / focuses.count)
+        return build(focus, history: history, equipment: equipment, shift: variant / focuses.count, avoid: avoid)
     }
 
-    static func build(_ focus: Focus, history: [Past], equipment: Equipment, shift: Int) -> WorkoutPlan {
-        let pool = library.filter { $0.focus == focus && $0.needs.rawValue <= equipment.rawValue }
+    static func build(_ focus: Focus, history: [Past], equipment: Equipment, shift: Int, avoid: [String] = []) -> WorkoutPlan {
+        let pool = library.filter { e in e.focus == focus && e.needs.rawValue <= equipment.rawValue && !avoid.contains { !$0.isEmpty && e.name.localizedCaseInsensitiveContains($0) } }
         func lastUsed(_ name: String) -> Int {
             history.filter { $0.plan.exercises.contains { $0.name == name } }.map(\.daysAgo).min() ?? 99
         }
@@ -77,12 +83,26 @@ enum WorkoutPicker {
         return routines.isEmpty ? nil : routines[last.map { ($0 + 1) % routines.count } ?? 0]
     }
 
-    /// 30 minutes of running, with enough walking around it to make the 45 the rules ask for.
-    static let run = WorkoutPlan(title: "Morning run", focus: .outdoor, exercises: [
-        .init(name: "Brisk walk", detail: "8 min", cue: "Warm up before you run."),
-        .init(name: "Run", detail: "30 min", cue: "Walking breaks are fine. Run 4 minutes, walk 1, and stretch the runs as it gets easier."),
-        .init(name: "Walk home", detail: "7 min", cue: "Brings you to 45 minutes."),
-    ])
+    /// The outdoor workout you start with: some running or riding, with enough easy movement around it to fill the goal.
+    static func outdoorStart(_ kind: OutdoorKind, active: Int, goal: Int, morning: Bool) -> WorkoutPlan {
+        let am = morning ? "Morning " : "", title = am + (morning ? kind.rawValue : kind.rawValue.capitalized)
+        if kind == .walk { return .init(title: title, focus: .outdoor, exercises: [.init(name: "Walk", detail: "\(goal) min", cue: "A pace where you can still talk.")]) }
+        let rest = max(0, goal - active), before = (rest + 1) / 2, after = rest - before, easy = kind == .ride ? "Easy ride" : "Brisk walk"
+        var out: [PlannedExercise] = []
+        if before > 0 { out.append(.init(name: easy, detail: "\(before) min", cue: "Warm up first.")) }
+        out.append(.init(name: kind == .ride ? "Ride" : "Run", detail: "\(active) min", cue: kind == .ride ? "A steady pace you can hold." : "Walking breaks are fine. Run 4 minutes, walk 1, and stretch the runs as it gets easier."))
+        if after > 0 { out.append(.init(name: kind == .ride ? "Ride home" : "Walk home", detail: "\(after) min", cue: "Brings you to \(goal) minutes.")) }
+        return .init(title: title, focus: .outdoor, exercises: out)
+    }
+
+    /// Stretches or trims the longest part so the whole thing takes this long.
+    static func fit(_ p: WorkoutPlan, to goal: Int) -> WorkoutPlan {
+        let mins = p.exercises.map { e in e.detail.wholeMatch(of: #/(\d+) min/#).flatMap { Int($0.1) } ?? 0 }
+        guard let most = mins.max(), most > 0, let i = mins.firstIndex(of: most) else { return p }
+        var q = p
+        q.exercises[i].detail = "\(max(5, most + goal - mins.reduce(0, +))) min"
+        return q
+    }
 
     /// Walks by default. Intervals need an easy day on either side and stay off the day after legs.
     static func outdoor(history: [Past], mainHistory: [Past], variant: Int) -> WorkoutPlan {
@@ -125,7 +145,7 @@ enum WorkoutPicker {
     }
     private static let cues: [String: String] = [
         "warm-up": "Easy bike or walk, then a light first set of the first lift.",
-        "easy bike or incline walk": "Brings you to 45 minutes. Keep a pace where you can talk.",
+        "easy bike or incline walk": "Fills the rest of your time. Keep a pace where you can talk.",
         "dumbbell bench press": "Feet flat, shoulder blades pulled back, elbows about 45°.",
         "incline dumbbell press": "Bench at about 30°.",
         "tricep pushdown": "Elbows pinned to your sides.",
@@ -244,7 +264,7 @@ enum WorkoutPicker {
         x(.cardio, 2, .bodyweight, "Calf and quad stretch", 1, "5 min", "30 seconds a side."),
         // Mobility
         x(.mobility, 0, .bodyweight, "Breathing on your back", 1, "5 min", "In for four, out for six."),
-        x(.mobility, 1, .bodyweight, "Gentle yoga video", 1, "30 min", "Anything labelled beginner or restorative."),
+        x(.mobility, 1, .bodyweight, "Gentle yoga video", 1, "30 min", "Anything labeled beginner or restorative."),
         x(.mobility, 1, .bodyweight, "Hip, back and shoulder stretches", 1, "30 min", "A minute each, two rounds."),
         x(.mobility, 1, .gym, "Foam roll and stretch", 1, "30 min", "Calves, quads, upper back. Not the lower back."),
         x(.mobility, 2, .bodyweight, "Slow walk around the room", 1, "10 min", "Finish loose."),
@@ -286,4 +306,13 @@ extension Routine {
     static let fullBodyWeek: [UUID?] = [nil, id(5), nil, id(6), nil, id(7), nil]
     // Fixed, so the schedule still points at the right routine after a restart.
     private static func id(_ n: Int) -> UUID { UUID(uuidString: "75000000-0000-4000-8000-00000000000\(n)")! }
+}
+
+extension AppSettings {
+    /// The outdoor workout to start with, or nil to let the app pick.
+    var outdoorStart: WorkoutPlan? {
+        guard morningRun else { return nil }
+        if outdoorKind == .routine { return routines.first { $0.id == outdoorRoutine && !$0.text.isEmpty }.map { WorkoutPicker.parse($0) } }
+        return WorkoutPicker.outdoorStart(outdoorKind, active: outdoorActive, goal: goals.length(.outdoor), morning: outdoorIsMorning)
+    }
 }

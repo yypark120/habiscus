@@ -117,9 +117,12 @@ static void skin(float3 w, thread const Ctx& c, int mat, thread Hit& h) {
     h.alb = clamp(a, .002, .92);
 }
 
-static float3 sunDir() { return normalize(float3(-.55,.78,.42)); }
-static float3 sunCol(bool n) { return n ? float3(.50,.72,1.15)*1.15 : float3(1.0,.88,.66)*5.2; }
-static float3 sky(float3 d, bool n) { float t = saturate(d.y*.5+.5); float3 c = n ? mix(float3(.02,.045,.04), float3(.10,.19,.34), t) : mix(float3(.13,.17,.07), float3(.42,.56,.74), smoothstep(.35,.9,t));
+// n is the time of day: 0 midday, 1 night, 2 morning, 3 evening
+static float3 sunDir(int n) { return normalize(n == 2 ? float3(-.78,.46,.42) : n == 3 ? float3(.80,.42,.40) : float3(-.55,.78,.42)); }
+static float3 sunCol(int n) { if (n == 2) return float3(1.0,.74,.54)*4.9; if (n == 3) return float3(1.0,.62,.30)*5.6; return n ? float3(.50,.72,1.15)*1.15 : float3(1.0,.88,.66)*5.2; }
+static float3 sky(float3 d, int n) { float t = saturate(d.y*.5+.5);
+    if (n > 1) return mix(n == 2 ? float3(.17,.15,.10) : float3(.15,.10,.09), n == 2 ? float3(.56,.52,.66) : float3(.46,.34,.56), smoothstep(.35,.9,t)) + (n == 2 ? float3(.34,.30,.34) : float3(.30,.20,.26)) * smoothstep(.75,.98,dot(d, normalize(float3(n == 2 ? .55 : -.55,.55,.63)))) * .8;
+    float3 c = n ? mix(float3(.02,.045,.04), float3(.10,.19,.34), t) : mix(float3(.13,.17,.07), float3(.42,.56,.74), smoothstep(.35,.9,t));
     c += (n ? float3(.10,.16,.24) : float3(.5,.48,.42)) * smoothstep(.75,.98,dot(d, normalize(float3(.55,.55,.63)))) * .8; return c; } // soft fill on the right
 
 static Hit trace(ray r, primitive_acceleration_structure as, device const packed_float3* vb, device const packed_float3* cb, thread const Ctx& c, bool tris, bool ground) {
@@ -145,20 +148,21 @@ static float3 cosd(float3 n, thread uint& s) { float a = rnd(s)*6.2831853, u = r
 static float3 ball(thread uint& s) { float z = rnd(s)*2-1, a = rnd(s)*6.2831853, r = sqrt(1-z*z); return float3(r*cos(a), r*sin(a), z); }
 
 // Out-of-focus meadow behind the hill
-static float3 distance_view(float2 uv, bool n) {
+static float3 distance_view(float2 uv, int n) {
     float y = uv.y; float3 top = n ? float3(.010,.022,.055) : float3(.62,.80,.80), mid = n ? float3(.030,.065,.085) : float3(.92,.90,.62), low = n ? float3(.010,.035,.028) : float3(.24,.40,.10);
+    if (n == 2) { top = float3(.56,.68,.88); mid = float3(1.0,.64,.44); low = float3(.30,.38,.17); } if (n == 3) { top = float3(.56,.42,.66); mid = float3(1.0,.50,.24); low = float3(.20,.22,.07); }
     float3 c = mix(top, mid, smoothstep(.0,.30,y)); c = mix(c, low, smoothstep(.24,.44,y + .05*(vn(float3(uv.x*5,2,3))-.5)));
     for (int i = 0; i < 26; i++) { float3 k = float3(i, 4.2, 1.7); float2 o = float2(h1(k), .20 + .25*h1(k+5)); float r = .018 + .035*h1(k+9); float2 q = (uv - o)*float2(1,1.18); 
-        c += (n ? float3(.02,.06,.07) : float3(.30,.34,.10)) * smoothstep(r, r*.45, length(q)) * (.06 + .26*h1(k+3)); } return c;
+        c += (n == 2 ? float3(.34,.24,.20) : n == 3 ? float3(.42,.24,.06) : n ? float3(.02,.06,.07) : float3(.30,.34,.10)) * smoothstep(r, r*.45, length(q)) * (.06 + .26*h1(k+3)); } return c;
 }
 
 kernel void render(constant Params& P [[buffer(0)]], device float4* acc [[buffer(1)]], primitive_acceleration_structure as [[buffer(2)]],
                    device const packed_float3* vb [[buffer(3)]], device const packed_float3* cb [[buffer(4)]], uint2 g [[thread_position_in_grid]]) {
     uint s = (g.x + g.y*P.w)*9781u + P.seed*6271u + 77u; pcg(s); pcg(s);
-    Ctx c; c.kind = P.backdrop ? -1 : P.kind; c.asleep = P.asleep; bool n = P.night, tris = P.tris > 0, ground = !P.backdrop;
+    Ctx c; c.kind = P.backdrop ? -1 : P.kind; c.asleep = P.asleep; int n = P.night; bool tris = P.tris > 0, ground = !P.backdrop;
     if (c.kind >= 0) { const float ex[6] = { .25,.27,.19,.27,.24,.215 }, ey[6] = { .98,.79,1.37,.94,.86,1.14 };
         for (int i = 0; i < 2; i++) { float3 p = float3(i ? ex[c.kind] : -ex[c.kind], ey[c.kind] + (i ? .012 : 0), 1.2); int m; for (int k = 0; k < 60; k++) p.z -= torso(p, c.kind, m)*.8; c.eye[i] = p - float3(0,0,.045); } }
-    float3 sun = sunDir(), E = sunCol(n); float4 sum = 0;
+    float3 sun = sunDir(n), E = sunCol(n); float4 sum = 0;
     for (int it = 0; it < P.spp; it++) {
         float2 uv = (float2(g) + float2(rnd(s), rnd(s))) / float2(P.w, P.h); ray r;
         if (P.backdrop) { float pitch = -.2234, hf = tan(.20944); float3 o = float3(0,12,33), f = float3(0,sin(pitch),-cos(pitch)), u = float3(0,cos(pitch),sin(pitch));
@@ -172,7 +176,7 @@ kernel void render(constant Params& P [[buffer(0)]], device float4* acc [[buffer
             float3 sd = normalize(sun + ball(s)*.05);
             if (b == 0 && h.what == 3) { // only its shadow is kept
                 float k = .5*blocked(h.p + float3(0,.003,0), sd, as, c, tris, false) + .5*blocked(h.p + float3(0,.003,0), cosd(h.n, s), as, c, tris, false);
-                alpha = k*.80*smoothstep(1.35,.55,length(h.p.xz*float2(1,.8))); L = (n ? float3(.002,.006,.008) : float3(.010,.018,.005)); break; }
+                alpha = k*.80*smoothstep(1.35,.55,length(h.p.xz*float2(1,.8))); L = (n == 1 ? float3(.002,.006,.008) : float3(.010,.018,.005)); break; }
             float3 v = -r.direction; float nv = saturate(dot(h.n, v)); float F = h.spec*(.04 + .96*pow(1-nv,5)*(1-h.rough*.8));
             // Sun glint
             if (h.spec > 0) { float3 hv = normalize(v+sd); float a = max(h.rough*h.rough, .004), nh = saturate(dot(h.n,hv)), D = a*a/(3.14159*pow(nh*nh*(a*a-1)+1,2)); float nl = dot(h.n,sd);

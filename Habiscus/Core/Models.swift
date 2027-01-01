@@ -33,8 +33,16 @@ struct Goals: Codable, Equatable {
     var waterOz = 128
     var pages = 10
     var minutes = 45
+    /// Set when the outdoor workout has its own length.
+    var outdoorMinutes: Int?
+    /// Set when reading is counted in minutes rather than pages, as for audiobooks.
+    var readMinutes: Int?
     var tasks: [TaskKind] = TaskKind.allCases
     var habits: [Habit] = []
+
+    func length(_ t: TaskKind) -> Int { t == .outdoor ? outdoorMinutes ?? minutes : minutes }
+    var readGoal: Int { readMinutes ?? pages }
+    var readUnit: String { readMinutes == nil ? "pages" : "minutes" }
 }
 
 struct WaterEntry: Codable, Identifiable, Equatable {
@@ -53,6 +61,9 @@ struct Meal: Codable, Identifiable, Equatable {
     var carbs: Double?
     var fat: Double?
     var fiber: Double?
+    var sugar: Double?
+    /// Milligrams.
+    var sodium: Double?
     /// The foods behind the numbers, when they came from a photo or the food list.
     var parts: [Portion]?
     /// Which meal this was, e.g. "Lunch" or "Snack".
@@ -67,6 +78,7 @@ struct ReadingEntry: Codable, Identifiable, Equatable {
     var id = UUID()
     var bookID: UUID
     var pages: Int
+    var minutes: Int?
 }
 
 struct Book: Codable, Identifiable, Equatable {
@@ -166,17 +178,20 @@ struct DayLog: Codable, Identifiable, Equatable {
     var waterTotal: Int { water.reduce(0) { $0 + $1.oz } }
     var caloriesTotal: Int { meals.reduce(0) { $0 + ($1.calories ?? 0) } }
     var proteinTotal: Double { meals.reduce(0) { $0 + ($1.protein ?? 0) } }
-    var carbsTotal: Double { meals.reduce(0) { $0 + ($1.carbs ?? 0) } }
-    var fiberTotal: Double { meals.reduce(0) { $0 + ($1.fiber ?? 0) } }
+    func total(_ n: Nutrient) -> Double { meals.reduce(0) { $0 + (n.amount($1) ?? 0) } }
+    /// True when some food was logged without this number, so the total is a minimum.
+    func isPartial(_ n: Nutrient) -> Bool { meals.contains { n.amount($0) == nil } }
     var pagesTotal: Int { reading.reduce(0) { $0 + $1.pages } }
+    /// Pages or minutes, whichever the day's goal counts.
+    var readTotal: Int { goals.readMinutes == nil ? pagesTotal : reading.reduce(0) { $0 + ($1.minutes ?? 0) } }
 
     func isDone(_ t: TaskKind) -> Bool {
         switch t {
         case .water: waterTotal >= goals.waterOz
-        case .main: (main.minutes ?? 0) >= goals.minutes
-        case .outdoor: (outdoor.minutes ?? 0) >= goals.minutes
+        case .main: (main.minutes ?? 0) >= goals.length(.main)
+        case .outdoor: (outdoor.minutes ?? 0) >= goals.length(.outdoor)
         case .diet: dietKept == true
-        case .reading: pagesTotal >= goals.pages
+        case .reading: readTotal >= goals.readGoal
         case .photo: progressPhoto != nil
         }
     }
@@ -222,10 +237,20 @@ struct AppSettings: Codable, Equatable {
     var bottleOz = 30
     var heightIn = 65.0
     var startWeight = 130.0
+    var goalWeight: Double?
+    var bodyUnit = BodyUnit.lb
     var equipment = Equipment.gym
     var mainPlan = MainPlan.week
     /// Start each day's outdoor choices with the morning run.
     var morningRun = true
+    var outdoorKind = OutdoorKind.run
+    /// Minutes of running or riding. Walking fills the rest.
+    var outdoorActive = 30
+    var outdoorRoutine: UUID?
+    /// Kinds of workout never to pick.
+    var skipFocuses: [Focus] = []
+    /// Words that rule an exercise out, such as "squat".
+    var avoidExercises: [String] = []
     var routines = Routine.fullBody
     /// Used by `.week`: routine for each weekday, Sunday first. Days without one get an easy workout.
     var schedule = Routine.fullBodyWeek
@@ -234,6 +259,19 @@ struct AppSettings: Codable, Equatable {
     var rolloverHour = 3
     var sounds = true
     var haptics = true
+    /// The app is light by day and dark at night. Off follows the iPhone's own setting.
+    var followsSun = true
+    /// Set once a look is picked by name. Before that, `followsSun` decides.
+    var look: Look?
+    var voices = true
+    /// 0 to 1.
+    var volume = 1.0
+    /// Today's cards in order. Any left out are hidden.
+    var cards = TodayCard.allCases
+    var outfitPhotos = true
+    /// Your own names, by TaskKind and Mood raw value.
+    var creatureNames: [String: String] = [:]
+    var moodNames: [String: String] = [:]
     /// Off keeps the log out of iCloud and computer backups of the phone.
     var inBackups = false
     /// TaskKind raw value → image file the user picked to replace that creature.
@@ -245,9 +283,18 @@ struct AppSettings: Codable, Equatable {
     var passedBooks: [String] = []
     /// The original rules ask for nonfiction.
     var nonfictionOnly = true
+    /// Books to finish during the challenge.
+    var bookGoal: Int?
 
     var start: String { starts.last ?? "2027-01-01" }
     func water(_ oz: Int) -> String { waterUnit.text(oz, bottle: bottleOz) }
+    var appearance: Look { get { look ?? (followsSun ? .sun : .phone) } set { look = newValue; followsSun = newValue == .sun } }
+    func name(_ m: Mood) -> String { moodNames[m.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? m.label }
+    func isShown(_ c: TodayCard) -> Bool { cards.contains(c) || c.tasks.contains(where: goals.tasks.contains) }
+    /// Cards to show, with any that a task needs but that were left out at the end.
+    var shownCards: [TodayCard] { cards + TodayCard.allCases.filter { !cards.contains($0) && isShown($0) } }
+    /// True when the outdoor reminder is before noon.
+    var outdoorIsMorning: Bool { (reminders.first { $0.kind == .outdoorWorkout }?.times.min() ?? 480) < 720 }
 }
 
 /// Reads JSON over a set of defaults, so files saved by an older version of the app still open
