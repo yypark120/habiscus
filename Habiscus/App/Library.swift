@@ -132,7 +132,7 @@ struct BookDetails: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(b.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                         Text(b.author).foregroundStyle(Palette.soft)
-                        Note(b.about).padding(.top, 6)
+                        Text(b.about).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     }
                     .padding(.vertical, 4)
                     LabeledContent("Category", value: b.topics.map(\.label).joined(separator: ", "))
