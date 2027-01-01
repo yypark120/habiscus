@@ -5,6 +5,14 @@ struct JourneyView: View {
     enum Page: String, CaseIterable { case days = "Days", lapse = "Timelapse", weight = "Weight", books = "Books" }
     @Environment(Router.self) private var router
 
+    private var cast: [HillHeader<EmptyView>.Actor] {
+        switch router.journey {
+        case .books: [.init(kind: .reading, awake: true, size: 150)]
+        case .lapse: [.init(kind: .photo, awake: true, size: 150)]
+        default: TaskKind.allCases.map { .init(kind: $0, awake: true, size: 74) }
+        }
+    }
+
     init() {
         #if DEBUG
         if let p = Demo.value("-page").flatMap(Page.init) { Router.shared.journey = p }
@@ -15,6 +23,7 @@ struct JourneyView: View {
         @Bindable var router = router
         NavigationStack {
             ScrollView {
+                HillHeader(title: "Journey", cast: cast)
                 VStack(spacing: 16) {
                     Picker("View", selection: $router.journey) { ForEach(Page.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
                     switch router.journey {
@@ -24,10 +33,10 @@ struct JourneyView: View {
                     case .books: BooksPage()
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Palette.page)
-            .navigationTitle("Journey")
+            .ignoresSafeArea(edges: .top).background(Palette.page)
+            .navigationTitle("Journey").toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { DayDetail(key: $0) }
         }
     }
@@ -41,7 +50,7 @@ private struct DaysPage: View {
         VStack(spacing: 16) {
             map
             if keys.isEmpty {
-                ContentUnavailableView("No snapshots yet", systemImage: "camera.macro", description: Text("Save one from Today. Days you forget to save are saved for you."))
+                Nobody(title: "No snapshots yet", kind: .photo, text: "Save one from Today. If you forget, the day is saved for you.")
             }
             LazyVStack(spacing: 14) {
                 ForEach(keys, id: \.self) { k in
@@ -51,7 +60,7 @@ private struct DaysPage: View {
         }
     }
 
-    /// 75 spots: a leaf for each full day, an outline for a missed one.
+    /// 75 spots. Each full day adds a creature, and a missed day leaves one asleep.
     private var map: some View {
         let c = store.challenge
         let gap = max(0, Day.distance(from: c.start, to: store.today))
@@ -59,18 +68,18 @@ private struct DaysPage: View {
         let filled = past.map { k in store.days[k]?.isComplete == true ? 1 : k == store.today ? 2 : 0 }
         let left = max(0, Challenge.length - c.completed - (filled.contains(2) ? 1 : 0))
         let spots = filled + Array(repeating: 3, count: left)
-        return Card(title: "\(c.completed) of 75 days", symbol: "leaf.fill") {
-            LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 4), count: 15), spacing: 6) {
+        return Card(title: "\(c.completed) of 75 days") {
+            LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 4), count: 10), spacing: 4) {
                 ForEach(spots.indices, id: \.self) { i in
                     Group {
                         switch spots[i] {
-                        case 1: Image(systemName: "leaf.fill").foregroundStyle(Palette.moss)
-                        case 0: Image(systemName: "leaf").foregroundStyle(Palette.clay)
+                        case 1: Critter(kind: TaskKind.allCases[i % 6], awake: true).scaleEffect(1.5)
+                        case 0: Critter(kind: TaskKind.allCases[i % 6], awake: false).scaleEffect(1.5).opacity(0.45)
                         case 2: Image(systemName: "circle.dotted.circle").foregroundStyle(Palette.sun)
-                        default: Circle().fill(Palette.well).frame(width: 9)
+                        default: Circle().fill(Palette.well).frame(width: 10)
                         }
                     }
-                    .font(.system(size: 13)).frame(height: 18)
+                    .frame(height: 32)
                 }
             }
             .accessibilityElement(children: .ignore).accessibilityLabel("\(c.completed) full days, \(c.missed.count) missed")
@@ -107,7 +116,7 @@ private struct TimelapsePage: View {
         VStack(spacing: 14) {
             Picker("Photos", selection: $outfit) { Text("Progress").tag(false); Text("Outfits").tag(true) }.pickerStyle(.segmented)
             if frames.isEmpty {
-                ContentUnavailableView("No photos yet", systemImage: "photo.stack", description: Text("Each day's photo becomes a frame here."))
+                Nobody(title: "No photos yet", kind: .photo, text: "Each day's photo becomes a frame here.")
             } else {
                 let d = frames[i]
                 Color.clear.aspectRatio(3 / 4, contentMode: .fit)
@@ -158,7 +167,7 @@ private struct WeightPage: View {
         }
         if let last = points.last {
             let change = last.avg - store.settings.startWeight
-            Card(title: "Weekly average", symbol: "chart.line.downtrend.xyaxis") {
+            Card(title: "Weekly average") {
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(last.avg.lbs) lb").font(.title.bold())
                     Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(abs(change).lbs) lb since you started").font(.subheadline).foregroundStyle(Palette.soft)
@@ -172,7 +181,7 @@ private struct WeightPage: View {
                 Text("Dots are single weigh-ins. The line averages the last seven days.").font(.footnote).foregroundStyle(Palette.soft)
             }
         } else {
-            ContentUnavailableView("No weigh-ins yet", systemImage: "scalemass", description: Text("Your trend shows up here after the first one."))
+            Nobody(title: "No weigh-ins yet", kind: .main, text: "Your trend shows up here after the first one.")
         }
     }
 }

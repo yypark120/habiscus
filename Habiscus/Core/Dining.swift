@@ -92,7 +92,6 @@ struct HallMenu: Codable, Equatable {
 
 struct FoodPlanSettings: Codable, Equatable {
     var hall = DiningHall.mosherJordan
-    var bodyFat = 25.0
     /// Daily burn as a multiple of resting burn.
     var activity = 1.5
     /// Calories under the daily burn.
@@ -113,16 +112,18 @@ struct Targets: Equatable {
     /// True when the deficit was trimmed so the target stays at or above resting burn.
     var floored: Bool
 
-    /// Resting burn is Katch-McArdle, which uses lean mass: 370 + 21.6 × kg. Protein is 2 g per kg of body
+    /// Resting burn is Katch-McArdle, which uses lean mass: 370 + 21.6 × kg. Lean mass is the Boer estimate from
+    /// weight and height, averaged over its two versions (male and female). Protein is 2 g per kg of body
     /// weight, to hold on to muscle in a deficit. Fiber is 14 g per 1,000 calories, and at least 30 g. Carbs follow the chosen share, and fat is the rest.
     /// True when there's no cut because the weight is already low for the height.
     var holding = false
 
-    init(weightLb: Double, heightIn: Double = 0, plan: FoodPlanSettings) {
-        let kg = weightLb * 0.45359237, lean = kg * (1 - plan.bodyFat / 100)
+    init(weightLb: Double, heightIn: Double, plan: FoodPlanSettings) {
+        let kg = weightLb * 0.45359237
+        let lean = min(max(0.3295 * kg + 0.37 * heightIn * 2.54 - 33.75, kg * 0.5), kg * 0.95)
         let rest = 370 + 21.6 * lean, out = rest * plan.activity
         func tens(_ x: Double) -> Int { Int((x / 10).rounded()) * 10 }
-        holding = heightIn > 0 && weightLb * 703 / (heightIn * heightIn) < 20
+        holding = weightLb * 703 / (heightIn * heightIn) < 20
         let wanted = out - (holding ? 0 : Double(plan.deficit))
         resting = tens(rest); burn = tens(out); floored = wanted < rest
         calories = tens(max(wanted, rest))

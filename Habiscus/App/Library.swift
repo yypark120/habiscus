@@ -12,7 +12,7 @@ struct BooksPage: View {
     var body: some View {
         let s = store.settings, now = store.books.filter { $0.finishedOn == nil }, done = store.books.filter { $0.finishedOn != nil }.sorted { $0.finishedOn! > $1.finishedOn! }
         let blank = s.interests.isEmpty && !store.books.contains { ($0.topics ?? BookPicker.find($0.title)?.topics) != nil }
-        Card(title: "Reading now", symbol: "book.fill") {
+        Card(title: "Reading now") {
             if now.isEmpty { Text("Nothing yet. Pick one below or add your own.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(now) { b in
                 let read = store.pagesRead(b)
@@ -20,7 +20,7 @@ struct BooksPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(b.title).font(.headline)
                         Text([b.author, b.totalPages.map { "\(read) of \($0) pages" } ?? "\(read) pages read"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
-                        if let t = b.totalPages, t > 0 { Meter(value: Double(read) / Double(t), tint: Palette.moss) }
+                        if let t = b.totalPages, t > 0 { Meter(value: Double(read) / Double(t), tint: TaskKind.reading.color) }
                     }
                     .contentShape(.rect)
                 }
@@ -29,17 +29,17 @@ struct BooksPage: View {
             Button(now.isEmpty ? "Add a book" : "Log pages or add a book", systemImage: "plus") { Feedback.play(.tap); router.sheet = .reading(store.today) }.buttonStyle(.glass)
         }
         if blank {
-            Card(title: "What are you into?", symbol: "sparkles", tint: Palette.sun) {
+            Card(title: "Your interests") {
                 Text("Pick a few and suggestions show up here. They change as you read and rate books.").font(.subheadline).foregroundStyle(Palette.soft)
                 Button("Choose interests") { choosing = true }.buttonStyle(MainButton())
             }
         } else {
-            picks("More like this", "sparkles", Palette.sun, BookPicker.similar(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: more)) { more += 1 }
-            picks("Something different", "arrow.triangle.branch", Palette.plum, BookPicker.contrasting(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: other)) { other += 1 }
+            picks("More like this", Palette.sun, BookPicker.similar(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: more)) { more += 1 }
+            picks("Something different", Palette.plum, BookPicker.contrasting(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: other)) { other += 1 }
             Button("Change interests", systemImage: "slider.horizontal.3") { choosing = true }.buttonStyle(.glass)
         }
         if !done.isEmpty {
-            Card(title: "Finished", symbol: "checkmark.seal.fill") {
+            Card(title: "Finished") {
                 ForEach(done) { b in
                     HStack {
                         Button { editing = b } label: {
@@ -63,8 +63,8 @@ struct BooksPage: View {
             }
     }
 
-    private func picks(_ title: String, _ symbol: String, _ tint: Color, _ list: [BookPick], next: @escaping () -> Void) -> some View {
-        Card(title: title, symbol: symbol, tint: tint) {
+    private func picks(_ title: String, _ tint: Color, _ list: [BookPick], next: @escaping () -> Void) -> some View {
+        Card(title: title) {
             if list.isEmpty { Text("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(list) { p in
                 VStack(alignment: .leading, spacing: 4) {
@@ -119,13 +119,13 @@ struct InterestsForm: View {
                     }
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
-            } footer: { Text("These are a starting point. What you read and rate counts for more over time.") }
+            }
             Section {
                 Toggle("Nonfiction only", isOn: store.bind(\.nonfictionOnly))
                 if !store.settings.passedBooks.isEmpty {
                     Button("Bring back \(store.settings.passedBooks.count) I turned down") { store.updateSettings { $0.passedBooks = [] } }
                 }
-            } footer: { Text("The original 75 Hard rules ask for nonfiction. Suggestions come from a built-in list of \(BookPicker.catalog.count) books, and nothing you read leaves this iPhone.") }
+            }
         }
         .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Book interests").navigationBarTitleDisplayMode(.inline)
     }
@@ -144,7 +144,7 @@ struct BookEditor: View {
                     TextField("Author", text: $book.author)
                     LabeledContent("Pages") { TextField("Optional", value: $book.totalPages, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                     TopicPicker(topics: $book.topics, title: book.title)
-                } footer: { Text("Suggested books come with a rough page count. Change it to match your copy.") }
+                }
                 Section {
                     Toggle("Finished", isOn: .init(get: { book.finishedOn != nil }, set: { book.finishedOn = $0 ? store.today : nil; book.readBefore = nil }))
                     if book.finishedOn != nil { Picker("How was it?", selection: $book.rating) { Ratings() } }

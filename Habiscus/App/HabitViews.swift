@@ -33,7 +33,7 @@ struct HabitsCard: View {
 
     var body: some View {
         let log = store.log(key), due = log.dueHabits
-        Card(title: "Habits", symbol: "checklist", tint: Palette.plum, done: !due.isEmpty && due.allSatisfy { log.isDone($0) }) {
+        Card(title: "Habits", done: !due.isEmpty && due.allSatisfy { log.isDone($0) }) {
             if due.isEmpty {
                 Text(log.goals.habits.isEmpty ? "Add anything you'd like to keep up, like skincare or a study block." : "Nothing due today.").font(.subheadline).foregroundStyle(Palette.soft)
             }
@@ -144,7 +144,7 @@ struct HabitsForm: View {
                 }
                 .onMove { a, b in store.updateSettings { $0.goals.habits.move(fromOffsets: a, toOffset: b) } }
                 Button("New habit", systemImage: "plus") { var h = Habit(); h.startsOn = store.today; editing = h }
-            } footer: { Text("Changes apply from today on. Earlier days keep what they had.") }
+            }
             let ideas = Habit.ideas.filter { i in !mine.contains { $0.title == i.title } }
             if !ideas.isEmpty {
                 Section("Ideas") {
@@ -209,7 +209,7 @@ struct HabitEditor: View {
                     Toggle("Needed for a full day", isOn: $h.required).disabled(!h.canBeRequired)
                     if existing { Toggle("Paused", isOn: $h.paused) }
                 } footer: {
-                    Text(!h.canBeRequired ? "Weekly habits have no set day, so they can't decide whether a day is full." : store.settings.missRule == .restart ? "Off: it's tracked beside 75 Hard. On: missing it on a day it's due sends you back to day 1." : "Off: it's tracked beside 75 Hard. On: a day without it counts as missed.")
+                    Text(!h.canBeRequired ? "Weekly habits have no set day, so they can't decide whether a day is full." : store.settings.missRule == .restart ? "When on, missing it sends you back to day 1." : "When on, a day without it counts as missed.")
                 }
                 if existing { Section { Button("Delete habit", role: .destructive) { deleting = true } } }
             }
@@ -257,7 +257,7 @@ struct HabitEditor: View {
     private var icon: some View {
         Section("Icon") {
             Picker("Icon type", selection: $emoji) { Text("Symbol").tag(false); Text("Emoji").tag(true) }.pickerStyle(.segmented)
-                .onChange(of: emoji) { _, e in if !e && h.isEmoji { h.icon = "sparkles" } }
+                .onChange(of: emoji) { _, e in if !e && h.isEmoji { h.icon = "leaf.fill" } }
             if emoji {
                 LabeledContent("Tap to choose") { EmojiField(text: .init(get: { h.isEmoji ? h.icon : "" }, set: { if !$0.isEmpty { h.icon = $0 } })).frame(width: 60, height: 40) }
             } else {
@@ -295,7 +295,7 @@ struct HabitEditor: View {
             case .minutes: Stepper("Goal: \(h.goal) min", value: $h.target, in: 1...240, step: h.target < 5 ? 1 : 5)
             case .steps: TextField("Cleanser\nMoisturizer", text: $steps, axis: .vertical).lineLimit(3...15)
             }
-        } header: { Text("Type") } footer: { if h.kind == .steps { Text("One step per line. It's done when every step is ticked.") } }
+        } header: { Text("Type") }
         .onChange(of: h.kind) { _, k in h.target = k == .minutes ? 10 : 1 }
     }
 
@@ -339,7 +339,7 @@ struct HabitEditor: View {
                 if h.times.count < 6 { Button("Add a time") { h.times.append(min((h.times.max() ?? 720) + 60, 1439)) } }
                 TextField("Message (optional)", text: $h.message)
             }
-        } header: { Text("Notifications") } footer: { if h.remind { Text("Skipped once it's done. Swipe a time to remove it.") } }
+        } header: { Text("Notifications") }
     }
 }
 

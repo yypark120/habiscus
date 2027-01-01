@@ -104,7 +104,6 @@ struct PlannedExercise: Codable, Identifiable, Equatable {
 struct WorkoutPlan: Codable, Equatable {
     var title: String
     var focus: Focus
-    var note: String
     var exercises: [PlannedExercise]
 }
 
@@ -221,8 +220,8 @@ struct AppSettings: Codable, Equatable {
     var sips = [10, 15, 30]
     var waterUnit = WaterUnit.bottles
     var bottleOz = 30
-    var heightIn = 68.0
-    var startWeight = 180.0
+    var heightIn = 65.0
+    var startWeight = 130.0
     var equipment = Equipment.gym
     var mainPlan = MainPlan.week
     /// Start each day's outdoor choices with the morning run.

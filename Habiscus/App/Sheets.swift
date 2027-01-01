@@ -54,9 +54,7 @@ struct MealSheet: View {
                         }
                     }
                     number("Protein", $m.protein, "g"); number("Carbs", $m.carbs, "g"); number("Fiber", $m.fiber, "g"); number("Fat", $m.fat, "g")
-                } header: { Text("Nutrition") } footer: {
-                    Text("You can type over any number. Many chains list theirs online. For a quick guess, pick a size: 400, 700, 1,000 or 1,400 cal.")
-                }
+                } header: { Text("Nutrition") }
                 if editing == nil && !before.isEmpty {
                     Section("Had it before") {
                         ForEach(before) { b in
@@ -115,7 +113,7 @@ struct MealSheet: View {
                 let blocked = Guesser.blocked
                 if let blocked { Text(blocked).font(.subheadline).foregroundStyle(Palette.soft) } else {
                     Button { Task { await guess() } } label: {
-                        HStack { Label(guessing ? "Looking at the photo" : m.parts == nil ? "Guess from the photo" : "Guess again", systemImage: "sparkles"); if guessing { Spacer(); ProgressView() } }
+                        HStack { Label(guessing ? "Looking at the photo" : m.parts == nil ? "Guess from the photo" : "Guess again", systemImage: "camera.viewfinder"); if guessing { Spacer(); ProgressView() } }
                     }
                     .disabled(guessing)
                 }
@@ -137,8 +135,7 @@ struct MealSheet: View {
             }
             Button("Add a food from the list", systemImage: "plus") { finding = Find() }
         } header: { Text("What's on the plate") } footer: {
-            if m.parts != nil { Text("Weights from a photo are often off by a third or more, and it can't see oil or butter. Fix what looks wrong: tap a food to swap it, swipe to remove it.") }
-            else { Text("Nutrition comes from USDA's food list. A photo is read on your iPhone and isn't sent anywhere.") }
+            if m.parts != nil { Text("Weights from a photo are often off by a third or more, and it can't see oil or butter. Tap a food to fix it.") }
         }
     }
 
@@ -213,8 +210,6 @@ struct WeightSheet: View {
                         }
                     }
                 }
-                Text("Day-to-day swings of a few pounds are mostly water. The weekly average on Journey says more.")
-                    .font(.subheadline).foregroundStyle(Palette.soft).multilineTextAlignment(.center)
             }
             .padding(24).frame(maxHeight: .infinity).foregroundStyle(Palette.ink)
             .navigationTitle("Weight").navigationBarTitleDisplayMode(.inline)
@@ -281,7 +276,7 @@ struct ReadingSheet: View {
                     } else {
                         Button("Add another book", systemImage: "plus") { adding = true }
                     }
-                    if key == store.today { Button("See suggestions", systemImage: "sparkles") { dismiss(); Router.shared.openBooks() } }
+                    if key == store.today { Button("See suggestions", systemImage: "books.vertical") { dismiss(); Router.shared.openBooks() } }
                 }
                 if !finished.isEmpty {
                     Section("Finished") {
@@ -309,7 +304,7 @@ struct ReadingSheet: View {
         }
         .confirmationDialog("How was \(rating?.title ?? "it")?", isPresented: .init(get: { rating != nil }, set: { if !$0 { rating = nil } }), titleVisibility: .visible) {
             ForEach([1, 0, -1], id: \.self) { r in Button(Ratings.label(r)) { if var b = rating { b.rating = r; store.saveBook(b) } } }
-        } message: { Text("This shapes what's suggested next.") }
+        }
         .onAppear {
             bookID = open.first { b in store.log(key).reading.last?.bookID == b.id }?.id ?? open.first?.id
             pages = max(1, store.settings.goals.pages - store.log(key).pagesTotal)
@@ -351,10 +346,6 @@ struct SnapshotSheet: View {
                             Button("Save") { Feedback.play(.wake); store.saveSnapshot(key); dismiss() }.disabled(!store.log(key).hasContent)
                         }
                     }
-                }
-                .safeAreaInset(edge: .bottom) {
-                    Text("Anything you log later today is added to it. Choose what goes in from Settings.")
-                        .font(.footnote).foregroundStyle(Palette.soft).multilineTextAlignment(.center).padding()
                 }
         }
     }

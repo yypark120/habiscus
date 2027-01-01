@@ -8,7 +8,7 @@ There is no account, and nothing you log is uploaded. Your log stays on your pho
 
 - **75 Hard:** water, two workouts, food plan, reading and a progress photo. Each of the six tasks has a small garden creature asleep on a hill, and it wakes up when you finish the task. A missed day sends you back to day 1 unless you change that in Settings.
 - **Habits:** add your own, such as skincare or a study block. Choose the name, icon or emoji, type (done or not, count, minutes, checklist), how often, time of day and reminders. You decide whether a missed habit breaks your 75 Hard count.
-- **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. The targets come from the weight and body fat you type in. An estimate is fine.
+- **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. The targets come from the weight and height you type in.
 - **Eating out or at home:** take a photo and the app guesses the foods and amounts. You can correct all of it, or search the USDA food list yourself.
 - **Move:** the two workouts are a morning run and a lifting plan. The plan starts as a beginner full-body routine on Monday, Wednesday and Friday, with easy cardio, stretching or core on the other days. To use your own, type it in, paste it, or take a photo of it. The photo is read on your phone, and you check the result before it's saved. You can also let the app pick a different workout each day in place of a plan.
 - **Books:** suggestions based on your interests and how you rate what you read. Some are close to what you liked and some are deliberately different.

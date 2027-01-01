@@ -28,6 +28,13 @@ struct EatView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                HillHeader(title: "Eat", cast: [.init(kind: .diet, awake: store.log(store.today).isDone(.diet), size: 150)]) {
+                    HStack(spacing: 8) {
+                        Button("Previous day", systemImage: "chevron.left") { step(-1) }.disabled(date <= store.today)
+                        Button("Next day", systemImage: "chevron.right") { step(1) }
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                }
                 VStack(spacing: 14) {
                     today
                     where_
@@ -46,13 +53,8 @@ struct EatView: View {
             #if DEBUG
             .defaultScrollAnchor(Demo.value("-anchor") == "mid" ? .center : Demo.value("-anchor") == "end" ? .bottom : .top)
             #endif
-            .background(Palette.page).navigationTitle("Eat")
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Previous day", systemImage: "chevron.left") { step(-1) }.disabled(date <= store.today)
-                    Button("Next day", systemImage: "chevron.right") { step(1) }
-                }
-            }
+            .ignoresSafeArea(edges: .top).background(Palette.page)
+            .navigationTitle("Eat").toolbarVisibility(.hidden, for: .navigationBar)
             .refreshable { await dining.load([hall], date: date, fresh: true); replan() }
         }
         .onAppear {
@@ -103,12 +105,12 @@ struct EatView: View {
 
     private var today: some View {
         let t = store.targets, log = store.log(date), left = t.calories - log.caloriesTotal, carbs = log.carbsTotal
-        return Card(title: isToday ? "Today" : date.isEmpty ? "" : date.dayTitle, symbol: "flame.fill", tint: Palette.clay) {
+        return Card(title: isToday ? "Today" : date.isEmpty ? "" : date.dayTitle) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\(abs(left))").font(.title.bold()).contentTransition(.numericText(value: Double(left)))
                 Text(left >= 0 ? "cal left of \(t.calories)" : "cal over \(t.calories)").foregroundStyle(Palette.soft)
             }
-            Meter(value: Double(log.caloriesTotal) / Double(t.calories), tint: Palette.clay)
+            Meter(value: Double(log.caloriesTotal) / Double(t.calories), tint: TaskKind.diet.color)
             HStack(alignment: .firstTextBaseline) {
                 Text("Protein").font(.subheadline.weight(.medium)); Spacer()
                 Text("\(Int(log.proteinTotal)) of \(t.protein) g").font(.subheadline).foregroundStyle(Palette.soft)
@@ -116,7 +118,7 @@ struct EatView: View {
             Meter(value: log.proteinTotal / Double(t.protein), tint: Palette.moss)
             HStack(alignment: .firstTextBaseline) {
                 Text("Carbs").font(.subheadline.weight(.medium)); Spacer()
-                Text("\(Int(carbs)) of at most \(t.carbs) g").font(.subheadline).foregroundStyle(Palette.soft)
+                Text("\(Int(carbs)) of \(t.carbs) g max").font(.subheadline).foregroundStyle(Palette.soft)
             }
             Meter(value: carbs / Double(max(t.carbs, 1)), tint: Palette.sun)
             HStack(alignment: .firstTextBaseline) {
@@ -139,7 +141,7 @@ struct EatView: View {
     private func step(_ n: Int) { Feedback.play(.tap); date = Day.adding(n, to: date) }
 
     private var empty: some View {
-        Card(title: dining.problem == nil ? "No menu posted" : "Couldn't get the menu", symbol: "fork.knife", tint: Palette.soft) {
+        Card(title: dining.problem == nil ? "No menu posted" : "Couldn't get the menu") {
             switch dining.problem {
             case nil: Text("\(hall.label) has nothing listed for this day. It may be closed, or the menu isn't up yet. Try another hall or day, or add food by hand.")
             case .offline: Text("The dining site didn't answer. Check your connection and try again.")
@@ -157,7 +159,7 @@ struct EatView: View {
 
     private var suggestion: some View {
         let a = aim, t = plate.total
-        return Card(title: logged ? "\(meal), logged" : "Your \(meal.lowercased())", symbol: "fork.knife", tint: Palette.moss, done: logged) {
+        return Card(title: logged ? "\(meal), logged" : "Your \(meal.lowercased())", done: logged) {
             Text("Aim for about \(Int(a.calories)) cal and \(Int(a.protein)) g protein, with no more than \(Int(a.carbs)) g carbs.").font(.subheadline).foregroundStyle(Palette.soft)
             if plate.items.isEmpty { Text("Nothing here fits the plan. Add dishes from the full menu below.") }
             ForEach(plate.items) { i in
@@ -194,7 +196,7 @@ struct EatView: View {
     }
 
     private var halls: some View {
-        Card(title: "Other halls", symbol: "building.2.fill", tint: Palette.water) {
+        Card(title: "Other halls") {
             if ranking.isEmpty {
                 Button { Task { await compare() } } label: {
                     HStack { Text("Compare every hall for \(meal.lowercased())"); if dining.loading { ProgressView() } }
@@ -234,7 +236,7 @@ struct EatView: View {
     }
 
     private var everything: some View {
-        Card(title: "Full menu", symbol: "list.bullet", tint: Palette.soft) {
+        Card(title: "Full menu") {
             ForEach(items.map(\.station).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { s in
                 Text(s).font(.subheadline.bold()).foregroundStyle(Palette.soft).padding(.top, 4)
                 ForEach(items.filter { $0.station == s }) { f in
@@ -305,10 +307,10 @@ struct FoodPlanForm: View {
                 LabeledContent("Estimated burn", value: "\(t.burn) cal")
                 LabeledContent("Expected loss", value: "about \(t.poundsPerWeek.lbs) lb a week")
             } footer: {
-                Text("Based on your average weight this week (\(store.planWeight.lbs) lb) and body fat. " + (t.holding ? "Your weight is already low for your height, so there's no cut." : t.floored ? "Held at your resting burn, so this is less than the cut you chose." : "It never goes below your resting burn of \(t.resting) cal."))
+                if t.holding { Text("Your weight is already low for your height, so there's no cut.") }
+                else if t.floored { Text("Held at your resting burn, so this is less than the cut you chose.") }
             }
             Section {
-                Stepper("Body fat: \(store.settings.food.bodyFat.lbs)%", value: store.bind(\.food.bodyFat), in: 8...50, step: 0.5)
                 Picker("Activity", selection: store.bind(\.food.activity)) {
                     Text("Mostly sitting, light workouts").tag(1.35)
                     Text("Two workouts, one easy").tag(1.5)
@@ -320,12 +322,10 @@ struct FoodPlanForm: View {
                 Picker("Daily cut", selection: store.bind(\.food.deficit)) {
                     Text("None, hold weight").tag(0); Text("300 cal, gentle").tag(300); Text("500 cal, steady").tag(500); Text("650 cal, faster").tag(650); Text("800 cal, fast").tag(800)
                 }
-            } footer: { Text("After two or three weeks, compare the Weight page in Journey with the expected loss and adjust activity to match.") }
+            }
             Section {
                 Toggle("Leave out sweets", isOn: store.bind(\.food.skipSweets))
                 Toggle("Less oil", isOn: store.bind(\.food.lessOil))
-            } footer: {
-                Text("Michigan Dining lists total sugar and fat, not added sugar or oil. Sweets are desserts, sweet breakfasts and anything over 12 g of sugar that isn't fruit. Oil is estimated from fried dishes and from fat in vegetables and grains. Ask for sauce on the side or plain steamed vegetables to cut it further.")
             }
             Section { Picker("Main dining hall", selection: store.bind(\.food.hall)) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } } }
             Section {
@@ -337,7 +337,7 @@ struct FoodPlanForm: View {
                     word = ""
                 }
             } header: { Text("Never suggest") } footer: {
-                Text("Matches dish names and listed allergens: milk, eggs, peanuts, tree nuts, soy, wheat/barley/rye, fish, shellfish, sesame seed, pork, beef, alcohol. For an allergy, check the label at the hall too.")
+                Text("For an allergy, check the label at the hall too.")
             }
         }
         .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Food plan")

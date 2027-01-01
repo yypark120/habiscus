@@ -28,10 +28,10 @@ enum Demo {
         for i in 0...n {
             let key = Day.adding(i - n, to: s.today), isToday = i == n
             let main = s.makePlan(.main, key: key, variant: 0), out = s.makePlan(.outdoor, key: key, variant: 0)
-            let shot = s.storeImage(picture(i, .systemTeal), prefix: key), fit = s.storeImage(picture(i, .systemOrange), prefix: key)
+            let shot = s.storeImage(picture(i, "photo-awake"), prefix: key), fit = s.storeImage(picture(i, "outdoor-awake"), prefix: key)
             s.update(key) { d in
                 d.water = [.init(oz: isToday ? 56 : 128)]
-                d.weight = 180 - Double(i) * 0.22 + sin(Double(i) * 1.9) * 1.1
+                d.weight = 130 - Double(i) * 0.08 + sin(Double(i) * 1.9) * 0.9
                 d.weight = (d.weight! * 10).rounded() / 10
                 d.progressPhoto = shot; d.outfitPhoto = isToday ? nil : fit
                 d.meals = [.init(at: Day.at(minutes: 510, on: key), name: "Eggs and toast", calories: 380), .init(at: Day.at(minutes: 760, on: key), name: "Chicken bowl", calories: 700, photo: fit, slot: "Lunch", place: "Sample Grill", rough: true)]
@@ -52,13 +52,14 @@ enum Demo {
         if let k = value("-open").flatMap(Reminder.Kind.init) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.open(k) } }
     }
 
-    private static func picture(_ i: Int, _ c: UIColor) -> UIImage {
+    /// A creature on a hill, standing in for a photo. The sky shifts a little each day so the timelapse moves.
+    private static func picture(_ i: Int, _ creature: String) -> UIImage {
         UIGraphicsImageRenderer(size: .init(width: 600, height: 800)).image { g in
-            c.withAlphaComponent(0.25).setFill(); g.fill(.init(x: 0, y: 0, width: 600, height: 800))
-            c.setFill()
-            let w = 260 - CGFloat(i) * 2
-            UIBezierPath(ovalIn: .init(x: 240, y: 130, width: 120, height: 140)).fill()
-            UIBezierPath(roundedRect: .init(x: 300 - w / 2, y: 290, width: w, height: 420), cornerRadius: 90).fill()
+            UIColor(hue: 0.52 + CGFloat(i % 12) * 0.006, saturation: 0.28, brightness: 0.95, alpha: 1).setFill()
+            g.fill(.init(x: 0, y: 0, width: 600, height: 800))
+            UIColor(red: 0.55, green: 0.72, blue: 0.40, alpha: 1).setFill()
+            UIBezierPath(ovalIn: .init(x: -250, y: 540, width: 1100, height: 600)).fill()
+            UIImage(named: creature)?.draw(in: .init(x: 90, y: 230, width: 420, height: 420))
         }
     }
 }

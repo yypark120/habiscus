@@ -68,7 +68,7 @@ enum WorkoutPicker {
             let e = options[shift % options.count]
             return PlannedExercise(name: e.name, detail: e.sets > 1 ? "\(e.sets) × \(e.reps)" : e.reps, cue: e.cue, sets: e.sets)
         }
-        return WorkoutPlan(title: titles[focus] ?? focus.label, focus: focus, note: notes[focus] ?? "", exercises: chosen)
+        return WorkoutPlan(title: titles[focus] ?? focus.label, focus: focus, exercises: chosen)
     }
 
     /// The routine after the last one finished, going around the list.
@@ -78,7 +78,7 @@ enum WorkoutPicker {
     }
 
     /// 30 minutes of running, with enough walking around it to make the 45 the rules ask for.
-    static let run = WorkoutPlan(title: "Morning run", focus: .outdoor, note: "Slow enough to talk. If it's icy or anything aches, tap below for a walk.", exercises: [
+    static let run = WorkoutPlan(title: "Morning run", focus: .outdoor, exercises: [
         .init(name: "Brisk walk", detail: "8 min", cue: "Warm up before you run."),
         .init(name: "Run", detail: "30 min", cue: "Walking breaks are fine. Run 4 minutes, walk 1, and stretch the runs as it gets easier."),
         .init(name: "Walk home", detail: "7 min", cue: "Brings you to 45 minutes."),
@@ -110,7 +110,7 @@ enum WorkoutPicker {
             return .init(name: line, detail: "")
         }
         let f = focus(of: routine.name)
-        return WorkoutPlan(title: routine.name, focus: f, note: f.isStrength ? "Stop most sets with one or two reps left. When every set hits its reps, add a little weight next time." : "From your own routines.", exercises: items)
+        return WorkoutPlan(title: routine.name, focus: f, exercises: items)
     }
 
     /// A routine named for what it trains counts as that kind of day.
@@ -143,24 +143,15 @@ enum WorkoutPicker {
         .push: "Chest and shoulders", .pull: "Back and arms", .legs: "Legs and hips", .fullBody: "Full body",
         .core: "Core and carries", .cardio: "Easy cardio", .mobility: "Stretch and recover",
     ]
-    static let notes: [Focus: String] = [
-        .push: "Stop each set with about two reps left in you.",
-        .pull: "Stop each set with about two reps left in you.",
-        .legs: "Stop each set with about two reps left in you. Slow on the way down.",
-        .fullBody: "A bit of everything. Rest up to two minutes between sets.",
-        .core: "Light on the joints. Keep breathing.",
-        .cardio: "Keep a pace where you could still talk in full sentences.",
-        .mobility: "A recovery day that still counts. Nothing should hurt.",
-    ]
 
     static let outdoorPlans: [WorkoutPlan] = [
-        plan("Brisk walk", "Warm enough to unzip your jacket by the end.", [("Easy start", "5 min"), ("Brisk pace", "35 min"), ("Slow finish", "5 min")]),
-        plan("Hill walk", "Find a hill, stairs or a parking ramp.", [("Flat warm-up", "10 min"), ("Uphill brisk, downhill easy", "28 min"), ("Flat cool-down", "7 min")]),
-        plan("Walk and jog", "Walk the whole thing if it's icy or anything aches.", [("Walk", "10 min"), ("Jog 1 min, walk 2 min", "27 min"), ("Walk", "8 min")]),
-        plan("Easy wander", "No pace to hit. Somewhere with trees if you can.", [("Walk at any pace", "45 min")]),
+        plan("Brisk walk", [("Easy start", "5 min"), ("Brisk pace", "35 min"), ("Slow finish", "5 min")]),
+        plan("Hill walk", [("Flat warm-up", "10 min"), ("Uphill brisk, downhill easy", "28 min"), ("Flat cool-down", "7 min")]),
+        plan("Walk and jog", [("Walk", "10 min"), ("Jog 1 min, walk 2 min", "27 min"), ("Walk", "8 min")]),
+        plan("Easy wander", [("Walk at any pace", "45 min")]),
     ]
-    private static func plan(_ t: String, _ n: String, _ e: [(String, String)]) -> WorkoutPlan {
-        .init(title: t, focus: .outdoor, note: n, exercises: e.map { .init(name: $0.0, detail: $0.1) })
+    private static func plan(_ t: String, _ e: [(String, String)]) -> WorkoutPlan {
+        .init(title: t, focus: .outdoor, exercises: e.map { .init(name: $0.0, detail: $0.1) })
     }
 
     private static func x(_ f: Focus, _ slot: Int, _ n: Equipment, _ name: String, _ sets: Int, _ reps: String, _ cue: String) -> LibraryExercise {

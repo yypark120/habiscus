@@ -8,6 +8,7 @@ struct MoveView: View {
         @Bindable var router = router
         NavigationStack {
             ScrollView {
+                header
                 VStack(spacing: 14) {
                     Picker("Workout", selection: $router.workout) {
                         Text("Outdoors").tag(TaskKind.outdoor)
@@ -16,11 +17,19 @@ struct MoveView: View {
                     .pickerStyle(.segmented)
                     WorkoutView(task: router.workout, key: store.today).id(router.workout)
                 }
-                .padding(16)
+                .padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Palette.page)
-            .navigationTitle("Move")
+            .ignoresSafeArea(edges: .top).background(Palette.page)
+            .navigationTitle("Move").toolbarVisibility(.hidden, for: .navigationBar)
         }
+    }
+
+    /// The creature for the workout you're looking at stands in front.
+    private var header: some View {
+        let log = store.log(store.today)
+        return HillHeader(title: "Move", cast: [TaskKind.outdoor, .main].map { t in
+            .init(kind: t, awake: log.isDone(t) || log[keyPath: Store.path(t)].runningSince != nil, size: router.workout == t ? 150 : 100)
+        })
     }
 }
 
@@ -39,15 +48,12 @@ struct WorkoutView: View {
         let started = s.runningSince != nil || s.bankedSeconds > 0 || s.minutes != nil
 
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                Critter(kind: task, awake: s.minutes != nil || s.runningSince != nil).frame(width: 74)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(plan.title).font(.title2.bold())
-                    Text(plan.note).font(.subheadline).foregroundStyle(Palette.soft)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(plan.title).font(.title2.bold())
             }
+            .padding(.horizontal, 2)
             if !started {
-                Button("Not feeling it? Try something else", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
+                Button("Swap workout", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
                     Feedback.play(.rustle)
                     withAnimation(.snappy) { store.swapPlan(task, key: key) }
                 }
@@ -72,7 +78,7 @@ struct WorkoutView: View {
 
     private func timer(_ s: Session) -> some View {
         let goal = store.log(key).goals.minutes
-        return Card(title: s.minutes == nil ? "Timer" : "Done", symbol: "timer", tint: Palette.clay, done: (s.minutes ?? 0) >= goal) {
+        return Card(title: s.minutes == nil ? "Timer" : "Done", done: (s.minutes ?? 0) >= goal) {
             if let m = s.minutes {
                 HStack {
                     Text("\(m) min").font(.title.bold())
@@ -86,7 +92,7 @@ struct WorkoutView: View {
                     let t = s.elapsed(at: ctx.date)
                     VStack(alignment: .leading, spacing: 12) {
                         Text(Duration.seconds(Int(t)).formatted(.time(pattern: .minuteSecond))).font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
-                        Meter(value: t / Double(goal * 60), tint: Palette.clay)
+                        Meter(value: t / Double(goal * 60), tint: task.color, walker: task, walking: s.runningSince != nil)
                     }
                 }
                 HStack(spacing: 10) {
@@ -143,6 +149,20 @@ struct ExerciseRow: View {
     var lifts: Bool
     var onChange: (PlannedExercise) -> Void
     @FocusState private var typing: Bool
+    private var single: Bool { exercise.sets <= 1 && !lifts }
+
+    private func tick(_ i: Int) -> some View {
+        let on = i < exercise.setsDone
+        return Button {
+            Feedback.play(.tap)
+            var e = exercise; e.setsDone = on && i == exercise.setsDone - 1 ? i : i + 1
+            withAnimation(.snappy) { onChange(e) }
+        } label: {
+            Image(systemName: on ? "leaf.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Palette.moss : Palette.soft)
+                .contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 44)
+        }
+        .buttonStyle(.plain).accessibilityLabel(exercise.sets > 1 ? "Set \(i + 1)" : exercise.name).accessibilityValue(on ? "done" : "not done")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -150,21 +170,11 @@ struct ExerciseRow: View {
                 Text(exercise.name).font(.headline)
                 Spacer()
                 Text(exercise.detail).font(.subheadline).foregroundStyle(Palette.soft)
+                if single { tick(0).padding(.vertical, -14).padding(.trailing, -8) }
             }
             if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline).foregroundStyle(Palette.soft) }
-            HStack(spacing: 4) {
-                ForEach(0..<max(exercise.sets, 1), id: \.self) { i in
-                    let on = i < exercise.setsDone
-                    Button {
-                        Feedback.play(.tap)
-                        var e = exercise; e.setsDone = on && i == exercise.setsDone - 1 ? i : i + 1
-                        withAnimation(.snappy) { onChange(e) }
-                    } label: {
-                        Image(systemName: on ? "leaf.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Palette.moss : Palette.soft)
-                            .contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 44)
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(exercise.sets > 1 ? "Set \(i + 1)" : exercise.name).accessibilityValue(on ? "done" : "not done")
-                }
+            if !single { HStack(spacing: 4) {
+                ForEach(0..<exercise.sets, id: \.self) { i in tick(i) }
                 Spacer()
                 if lifts {
                     TextField(hint.map { "last \($0.lbs)" } ?? "weight", value: .init(get: { exercise.weight }, set: { var e = exercise; e.weight = $0; onChange(e) }), format: .number)
@@ -172,7 +182,7 @@ struct ExerciseRow: View {
                         .padding(.horizontal, 10).padding(.vertical, 8).background(Palette.well, in: .capsule)
                     Text("lb").foregroundStyle(Palette.soft)
                 }
-            }
+            } }
         }
         .padding(16).background(Palette.card, in: .rect(cornerRadius: 22))
         .toolbar { if typing { ToolbarItem(placement: .keyboard) { HStack { Spacer(); Button("Done") { typing = false } } } } }

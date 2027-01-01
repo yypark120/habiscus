@@ -4,7 +4,6 @@ import SwiftUI
 struct HabiscusScene: View {
     var log: DayLog
     var onTap: (TaskKind) -> Void
-    @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -22,7 +21,7 @@ struct HabiscusScene: View {
                 if scheme == .dark { Fireflies(still: still) }
                 ForEach(TaskKind.allCases.filter(log.goals.tasks.contains)) { t in
                     let p = spots[t]!, size = w * (p.y > 0.7 ? 0.345 : 0.27)
-                    CritterSpot(kind: t, awake: log.isDone(t), size: size, custom: store.settings.companionImages[t.rawValue]) { onTap(t) }
+                    CritterSpot(kind: t, awake: log.isDone(t), size: size, place: TaskKind.allCases.firstIndex(of: t)!) { onTap(t) }
                         .position(x: w * p.x, y: h * p.y - size * 0.33)
                 }
                 LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom)
@@ -37,39 +36,25 @@ private struct CritterSpot: View {
     var kind: TaskKind
     var awake: Bool
     var size: Double
-    var custom: String?
+    var place: Int
     var onTap: () -> Void
     @Environment(Store.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var still
-    @State private var hop = false
+    @State private var hops = 0
 
     var body: some View {
         Button {
             Feedback.play(.rustle)
-            hop.toggle()
+            hops += 1
             onTap()
         } label: {
-            ZStack {
-                Group {
-                    if let custom, let img = store.image(custom, maxPixels: 300) {
-                        Image(uiImage: img).resizable().scaledToFit().saturation(awake ? 1 : 0.2).opacity(awake ? 1 : 0.75)
-                    } else {
-                        Critter(kind: kind, awake: awake)
-                    }
-                }
-                .frame(width: size, height: size)
-                .keyframeAnimator(initialValue: 0.0, trigger: [hop, awake]) { [still] v, y in
-                    v.offset(y: still ? 0 : y)
-                } keyframes: { _ in
-                    SpringKeyframe(-20, duration: 0.2)
-                    SpringKeyframe(0, duration: 0.45, spring: .bouncy)
-                }
-            }
+            Critter(kind: kind, awake: awake, lively: true, nudge: hops).frame(width: size, height: size)
             .contentShape(.rect.inset(by: size * 0.12))
         }
         .buttonStyle(.plain)
         .animation(.spring(duration: 0.55, bounce: 0.45), value: awake)
-        .accessibilityLabel("\(kind.label), \(awake ? "done" : "not done yet")")
+        // A full day sets them all hopping, one after another.
+        .onChange(of: store.blooms) { Task { try? await Task.sleep(for: .milliseconds(450 + place * 110)); hops += 1 } }
+        .accessibilityLabel("\(Critter.name(kind)), \(kind.label), \(awake ? "done" : "not done yet")")
     }
 }
 

@@ -15,7 +15,7 @@ struct TodayView: View {
                     .frame(height: 400)
                     .overlay(alignment: .topLeading) { header(c, log: log).padding(.top, 66).padding(.horizontal, 22) }
                     .padding(.bottom, -14)
-                    VStack(spacing: 14) {
+                    VStack(spacing: 22) {
                         if c.phase == .active, let m = c.lastReset, c.start == store.today { RestartCard(missed: m) }
                         DayCards(key: key)
                         Button { router.sheet = .snapshot(key) } label: {
@@ -52,7 +52,7 @@ struct TodayView: View {
                 Text("You can keep logging for as long as you like.").font(.subheadline)
             }
         }
-        .foregroundStyle(Color(0x1E3A33, 0xF1F5E8))
+        .foregroundStyle(Palette.sky)
         .accessibilityElement(children: .combine)
     }
 }
@@ -62,7 +62,7 @@ struct RestartCard: View {
     var missed: String
     @State private var fixing = false
     var body: some View {
-        Card(title: "Back to day 1", symbol: "arrow.counterclockwise", tint: Palette.clay) {
+        Card(title: "Back to day 1") {
             Text("\(missed.dayTitle) wasn't finished, so the count starts again. Earlier days stay in your timeline. If you did finish and forgot to log something, add it and your count comes back.")
                 .font(.subheadline).foregroundStyle(Palette.soft)
             Button("Fix \(missed.dayTitle)") { Feedback.play(.tap); fixing = true }.buttonStyle(.glass)
@@ -97,7 +97,7 @@ struct DayCards: View {
 
     private func water(_ log: DayLog) -> some View {
         let unit = store.settings.waterUnit, bottle = store.settings.bottleOz
-        return Card(title: "Water", symbol: "drop.fill", tint: Palette.water, done: log.isDone(.water)) {
+        return Card(title: "Water", kind: .water, done: log.isDone(.water)) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(unit.number(log.waterTotal, bottle: bottle)).font(.title.bold()).contentTransition(.numericText(value: Double(log.waterTotal)))
                 Text("of \(unit.text(log.goals.waterOz, bottle: bottle))").foregroundStyle(Palette.soft)
@@ -133,18 +133,19 @@ struct DayCards: View {
     }
 
     private func workouts(_ log: DayLog) -> some View {
-        Card(title: "Workouts", symbol: "figure.walk", tint: Palette.clay, done: log.isDone(.main) && log.isDone(.outdoor)) {
+        Card(title: "Workouts", done: log.isDone(.main) && log.isDone(.outdoor)) {
             ForEach([TaskKind.outdoor, .main]) { t in
                 let s = log[keyPath: Store.path(t)]
                 Button { Feedback.play(.tap); router.open(t, key: key) } label: {
                     HStack {
-                        Image(systemName: log.isDone(t) ? "checkmark.circle.fill" : "circle").foregroundStyle(log.isDone(t) ? Palette.moss : Palette.soft)
+                        Critter(kind: t, awake: log.isDone(t), lively: true).frame(width: 84, height: 84).padding(.horizontal, -12).padding(.vertical, -10)
                         VStack(alignment: .leading) {
                             Text((s.plan ?? store.makePlan(t, key: key, variant: s.variant)).title)
                             Text(s.minutes.map { "\($0) min done" } ?? (s.runningSince != nil ? "In progress" : t == .main ? "Main" : "Outdoors"))
                                 .font(.subheadline).foregroundStyle(Palette.soft)
                         }
                         Spacer()
+                        if log.isDone(t) { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss).accessibilityLabel("Done") }
                         Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Palette.soft)
                     }
                     .contentShape(.rect)
@@ -155,7 +156,7 @@ struct DayCards: View {
     }
 
     private func pastWorkouts(_ log: DayLog) -> some View {
-        Card(title: "Workouts", symbol: "figure.walk", tint: Palette.clay, done: log.isDone(.main) && log.isDone(.outdoor)) {
+        Card(title: "Workouts", done: log.isDone(.main) && log.isDone(.outdoor)) {
             ForEach([TaskKind.outdoor, .main]) { t in
                 let path = Store.path(t)
                 Stepper(value: .init(get: { log[keyPath: path].minutes ?? 0 }, set: { v in
@@ -168,32 +169,32 @@ struct DayCards: View {
     }
 
     private func food(_ log: DayLog) -> some View {
-        Card(title: "Food", symbol: "fork.knife", tint: Palette.clay, done: log.isDone(.diet)) {
+        Card(title: "Food", kind: .diet, done: log.isDone(.diet)) {
             if !log.meals.isEmpty {
                 let t = store.targets
                 Text("\(log.caloriesTotal) of \(t.calories) cal\n\(Int(log.proteinTotal)) of \(t.protein) g protein · \(Int(log.fiberTotal)) of \(t.fiber) g fiber").font(.subheadline).foregroundStyle(Palette.soft)
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(log.meals) { m in
-                            VStack(alignment: .leading, spacing: 4) {
-                                if m.photo != nil { StoredPhoto(name: m.photo, maxPixels: 400).frame(width: 104, height: 84).clipShape(.rect(cornerRadius: 14)) }
-                                Text(m.place.map { "\(m.name), \($0)" } ?? m.name).font(.subheadline.weight(.medium)).lineLimit(2)
-                                Text([m.at.formatted(date: .omitted, time: .shortened), m.calories.map { (m.rough == true ? "~" : "") + "\($0) cal" }].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(Palette.soft)
+                ForEach(log.meals) { m in
+                    Button { editing = m } label: {
+                        HStack(spacing: 12) {
+                            if m.photo != nil { StoredPhoto(name: m.photo, maxPixels: 200).frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 12)) }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(m.place.map { "\(m.name), \($0)" } ?? m.name).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(m.at.formatted(date: .omitted, time: .shortened)).font(.footnote).foregroundStyle(Palette.soft)
                             }
-                            .frame(width: 104, alignment: .leading)
-                            .contentShape(.rect).onTapGesture { editing = m }.accessibilityAddTraits(.isButton)
-                            .contextMenu {
-                                Button("Edit", systemImage: "pencil") { editing = m }
-                                Button("Delete", systemImage: "trash", role: .destructive) {
-                                    store.update(key) { $0.meals.removeAll { $0.id == m.id } }
-                                    if let p = m.photo { store.deletePhoto(p) }
-                                }
-                            }
+                            Spacer()
+                            if let c = m.calories { Text((m.rough == true ? "~" : "") + "\(c) cal").font(.subheadline).foregroundStyle(Palette.soft) }
+                        }
+                        .frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Edit", systemImage: "pencil") { editing = m }
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            store.update(key) { $0.meals.removeAll { $0.id == m.id } }
+                            if let p = m.photo { store.deletePhoto(p) }
                         }
                     }
                 }
-                .scrollIndicators(.hidden)
                 .sheet(item: $editing) { MealSheet(key: key, editing: $0) }
             }
             HStack(spacing: 10) {
@@ -208,7 +209,7 @@ struct DayCards: View {
     }
 
     private func photos(_ log: DayLog) -> some View {
-        Card(title: "Photos", symbol: "camera.fill", tint: Palette.plum, done: log.isDone(.photo)) {
+        Card(title: "Photos", kind: .photo, done: log.isDone(.photo)) {
             HStack(spacing: 12) {
                 photo("Progress", log.progressPhoto, .progress)
                 photo("Outfit", log.outfitPhoto, .outfit)
@@ -232,7 +233,7 @@ struct DayCards: View {
     }
 
     private func reading(_ log: DayLog) -> some View {
-        Card(title: "Reading", symbol: "book.fill", tint: Palette.moss, done: log.isDone(.reading)) {
+        Card(title: "Reading", kind: .reading, done: log.isDone(.reading)) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(log.pagesTotal) of \(log.goals.pages) pages").font(.title3.weight(.semibold))
@@ -244,13 +245,13 @@ struct DayCards: View {
                 Button("Log pages") { show(.reading(key)) }.buttonStyle(.glass)
             }
             if key == store.today && !store.books.contains(where: { $0.finishedOn == nil }) {
-                Button("Find a book", systemImage: "sparkles") { Feedback.play(.tap); router.openBooks() }.buttonStyle(.glass)
+                Button("Find a book", systemImage: "books.vertical") { Feedback.play(.tap); router.openBooks() }.buttonStyle(.glass)
             }
         }
     }
 
     private func mood(_ log: DayLog) -> some View {
-        Card(title: "Mood", symbol: "cloud.sun.fill", tint: Palette.sun, done: log.mood != nil) {
+        Card(title: "Mood", done: log.mood != nil) {
             HStack(spacing: 10) {
                 ForEach(Mood.allCases) { m in
                     let on = log.mood == m
@@ -273,7 +274,7 @@ struct DayCards: View {
     }
 
     private func weight(_ log: DayLog) -> some View {
-        Card(title: "Weight", symbol: "scalemass.fill", tint: Palette.soft, done: log.weight != nil) {
+        Card(title: "Weight", done: log.weight != nil) {
             HStack {
                 Text(log.weight.map { "\($0.lbs) lb" } ?? "Not logged").font(.title3.weight(.semibold))
                     .foregroundStyle(log.weight == nil ? Palette.soft : Palette.ink)

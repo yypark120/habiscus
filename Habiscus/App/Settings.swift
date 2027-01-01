@@ -29,9 +29,6 @@ struct SettingsView: View {
                 }
                 Section("Look and feel") {
                     NavigationLink("App icon") { AppIconForm() }
-            #if DEBUG
-            .navigationDestination(isPresented: .constant(Demo.importing)) { RoutinesForm() }
-            #endif
                     NavigationLink("Creatures") { CompanionsForm() }
                     Toggle("Sounds", isOn: store.bind(\.sounds))
                     Toggle("Haptics", isOn: store.bind(\.haptics))
@@ -39,19 +36,20 @@ struct SettingsView: View {
                 Section {
                     Toggle("Include in iPhone backups", isOn: store.bind(\.inBackups))
                 } header: { Text("Privacy") } footer: {
-                    Text("No account, and nothing you log is uploaded. Habiscus only goes online to download menus from dining.umich.edu. With backups off, your log is on this iPhone alone: if you lose the phone, you lose the log.")
+                    Text("Nothing you log is uploaded. Habiscus only goes online for menus from dining.umich.edu. With backups off, losing this iPhone means losing your log.")
                 }
                 Section {
                     Picker("New day starts at", selection: store.bind(\.rolloverHour)) { ForEach(0..<6) { Text($0 == 0 ? "Midnight" : "\($0) AM").tag($0) } }
                     if let d = Store.signingExpires { LabeledContent("Reinstall by", value: d.formatted(date: .abbreviated, time: .shortened)) }
                 } footer: {
-                    Text("Your days and photos are in the Files app under On My iPhone, Habiscus. You can copy them out from there. Deleting the app deletes them.")
+                    Text("Deleting the app deletes your days and photos. You can copy them out in the Files app, under On My iPhone.")
                 }
             }
             .scrollContentBackground(.hidden).background(Palette.page)
             .navigationTitle("Settings")
             #if DEBUG
             .navigationDestination(isPresented: .constant(Demo.value("-icons") != nil)) { AppIconForm() }
+            .navigationDestination(isPresented: .constant(Demo.importing)) { RoutinesForm() }
             #endif
             .task { notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
         }
@@ -79,11 +77,11 @@ struct GoalsForm: View {
                 WaterGoalStepper()
                 Stepper("Reading: \(store.settings.goals.pages) pages", value: store.bind(\.goals.pages), in: 1...100)
                 Stepper("Each workout: \(store.settings.goals.minutes) min", value: store.bind(\.goals.minutes), in: 10...120, step: 5)
-            } footer: { Text("75 Hard asks for 128 oz, 10 pages and 45 minutes. Changes apply from today on.") }
+            }
             Section {
                 Picker("Show water in", selection: store.bind(\.waterUnit)) { ForEach(WaterUnit.allCases) { Text($0.label).tag($0) } }
                 Stepper("My bottle: \(store.settings.bottleOz) oz (\(WaterUnit.metric.text(store.settings.bottleOz, bottle: 1)))", value: store.bind(\.bottleOz), in: 8...80)
-            } header: { Text("Water units") } footer: { Text("The other two units show underneath.") }
+            } header: { Text("Water units") }
             Section("Quick-add water") {
                 ForEach(0..<3) { i in
                     Stepper("\(store.settings.sips[i]) oz (\(WaterUnit.metric.text(store.settings.sips[i], bottle: 1)))", value: store.bind(\.sips[i]), in: 5...60, step: 5)
@@ -137,8 +135,6 @@ struct RemindersForm: View {
                             }
                         }
                     }
-                } footer: {
-                    if r.kind == .water { Text("Skipped when you're already on pace. Ends after the last time, so it never asks you to catch up at night.") }
                 }
             }
         }
@@ -159,8 +155,6 @@ struct RoutinesForm: View {
                     Text("Pick for me").tag(MainPlan.pick)
                 }
                 Toggle("Outdoor: 30-minute morning run", isOn: store.bind(\.morningRun))
-            } footer: {
-                Text("By weekday follows the week below, with cardio, stretching or core on easy days. In turn means one of your routines every day. Pick for me rotates muscle groups, with no more than four strength days in a week.")
             }
             Section("My routines") {
                 ForEach(store.settings.routines) { r in NavigationLink(r.name.isEmpty ? "Untitled" : r.name) { RoutineEditor(id: r.id) } }
@@ -202,7 +196,7 @@ struct RoutineEditor: View {
             Section { TextField("Name", text: $draft.name) }
             Section {
                 TextField("Bench press 3x10\nRow 3x12\nTreadmill 20 min", text: $draft.text, axis: .vertical).lineLimit(6...30)
-            } header: { Text("One exercise per line") } footer: { Text("You can paste a whole routine.") }
+            } header: { Text("One exercise per line") }
         }
         .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Routine").navigationBarTitleDisplayMode(.inline)
         .onAppear { draft = store.settings.routines.first { $0.id == id } ?? draft }
@@ -222,7 +216,7 @@ struct SnapshotForm: View {
                         store.updateSettings { s in s.snapshotFields = SnapshotField.allCases.filter { $0 == f ? on : s.snapshotFields.contains($0) } }
                     }))
                 }
-            } footer: { Text("Applies to snapshots saved from now on.") }
+            }
         }
         .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Snapshot contents")
     }
@@ -271,10 +265,7 @@ struct CompanionsForm: View {
                 ForEach(TaskKind.allCases) { t in
                     let custom = store.settings.companionImages[t.rawValue]
                     HStack(spacing: 14) {
-                        Group {
-                            if let custom, let i = store.image(custom, maxPixels: 300) { Image(uiImage: i).resizable().scaledToFit() } else { Critter(kind: t, awake: true) }
-                        }
-                        .frame(width: 48, height: 48)
+                        Critter(kind: t, awake: true).frame(width: 48, height: 48)
                         VStack(alignment: .leading) {
                             Text(custom == nil ? Critter.name(t) : "Your picture")
                             Text(t.label).font(.subheadline).foregroundStyle(Palette.soft)
@@ -291,7 +282,7 @@ struct CompanionsForm: View {
                         }
                     }
                 }
-            } footer: { Text("Pictures with a transparent background look best.") }
+            }
         }
         .scrollContentBackground(.hidden).background(Palette.page).navigationTitle("Creatures")
         .photosPicker(isPresented: .init(get: { picking != nil && item == nil }, set: { if !$0 && item == nil { picking = nil } }), selection: $item, matching: .images)
@@ -317,8 +308,17 @@ struct OnboardingView: View {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        HStack(spacing: 2) { ForEach(TaskKind.allCases) { Critter(kind: $0, awake: true) } }
-                        Text("Six creatures sleep in the moss. Each one wakes when you finish its task for the day.")
+                        LazyVGrid(columns: Array(repeating: .init(.flexible()), count: 3), spacing: 10) {
+                            ForEach(TaskKind.allCases) { t in
+                                VStack(spacing: 0) {
+                                    Critter(kind: t, awake: true, lively: true).scaleEffect(1.25).frame(height: 96)
+                                    Text(Critter.name(t)).font(.headline).foregroundStyle(Palette.ink)
+                                    Text(t.label).font(.caption).foregroundStyle(Palette.soft)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        Text("Each creature has one daily task, and sleeps until you finish it.")
                             .font(.subheadline).foregroundStyle(Palette.soft).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -328,12 +328,9 @@ struct OnboardingView: View {
                     StartDatePicker()
                     LabeledContent("Starting weight (lb)") { TextField("Weight", value: store.bind(\.startWeight), format: .number).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
                     Stepper("Height: \(Int(store.settings.heightIn) / 12) ft \((store.settings.heightIn.truncatingRemainder(dividingBy: 12)).lbs) in", value: store.bind(\.heightIn), in: 54...84, step: 0.5)
-                    Stepper("Body fat: \(store.settings.food.bodyFat.lbs)%", value: store.bind(\.food.bodyFat), in: 8...50, step: 0.5)
                     Picker("Equipment", selection: store.bind(\.equipment)) { ForEach(Equipment.allCases) { Text($0.label).tag($0) } }
-                } footer: {
-                    Text("Used for your food targets. A rough body fat guess is fine, and all of this stays on this iPhone.")
                 }
-                Section("Make it yours") {
+                Section("Your lists") {
                     NavigationLink { HabitsForm() } label: { LabeledContent("Habits", value: store.settings.goals.habits.isEmpty ? "Add" : "\(store.settings.goals.habits.count)") }
                     NavigationLink { InterestsForm() } label: { LabeledContent("Book interests", value: store.settings.interests.isEmpty ? "Choose" : "\(store.settings.interests.count)") }
                 }
@@ -343,12 +340,12 @@ struct OnboardingView: View {
                         Text("Keep my count").tag(MissRule.keepGoing)
                     }
                 } footer: {
-                    Text("The original rules send you back to day 1. A day is missed if anything is unfinished at 3 AM.")
+                    Text("A day is missed if anything is unfinished at 3 AM.")
                 }
                 Section {
                     WaterGoalStepper()
                 } footer: {
-                    Text("The original rules ask for a gallon, 128 oz. Spread it through the day rather than drinking a lot at once.")
+                    Text("Spread it through the day rather than drinking a lot at once.")
                 }
             }
             .scrollContentBackground(.hidden).background(Palette.page)

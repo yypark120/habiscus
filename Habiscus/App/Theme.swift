@@ -22,6 +22,11 @@ enum Palette {
     static let clay = Color(0xB4593A, 0xE99A78)
     static let sun = Color(0xB07A12, 0xF0C65C)
     static let plum = Color(0x83517D, 0xCD9CC6)
+    static let bark = Color(0x95562C, 0xE2A470)
+    static let pear = Color(0x6A8A1F, 0xC3DA62)
+    static let stone = Color(0x5B6870, 0xAEBCC6)
+    /// Text over the hill.
+    static let sky = Color(0x1E3A33, 0xF1F5E8)
 }
 
 extension Mood {
@@ -36,21 +41,20 @@ extension Mood {
 
 struct Card<Content: View>: View {
     var title: String
-    var symbol: String
-    var tint = Palette.moss
+    /// Whose task this is. That creature sits on the corner and wakes up when the card is done.
+    var kind: TaskKind?
     var done = false
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).foregroundStyle(tint).frame(width: 24)
-                Text(title).font(.headline)
-                Spacer()
+                Text(title).font(.title3.bold())
                 if done {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss)
                         .transition(.scale.combined(with: .opacity)).accessibilityLabel("Done")
                 }
+                Spacer(minLength: kind == nil ? 0 : 72)
             }
             .accessibilityElement(children: .combine)
             content
@@ -59,6 +63,9 @@ struct Card<Content: View>: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.card, in: .rect(cornerRadius: 26))
+        .overlay(alignment: .topTrailing) {
+            if let kind { Critter(kind: kind, awake: done, lively: true).frame(width: 96, height: 96).offset(x: -6, y: -36).allowsHitTesting(false) }
+        }
         .animation(.snappy, value: done)
     }
 }
@@ -66,14 +73,26 @@ struct Card<Content: View>: View {
 struct Meter: View {
     var value: Double
     var tint: Color
+    /// A creature that walks along the bar as it fills.
+    var walker: TaskKind?
+    var walking = false
+    private let size = 84.0
     var body: some View {
         GeometryReader { g in
+            let x = g.size.width * min(max(value, 0), 1)
             ZStack(alignment: .leading) {
                 Capsule().fill(Palette.well)
-                Capsule().fill(tint).frame(width: max(value > 0 ? 12 : 0, g.size.width * min(value, 1)))
+                Capsule().fill(tint).frame(width: max(value > 0 ? 12 : 0, x))
+            }
+            .overlay(alignment: .topLeading) {
+                if let walker {
+                    Critter(kind: walker, awake: walking || value >= 1, lively: true).frame(width: size, height: size)
+                        .offset(x: min(max(x, size * 0.3), g.size.width - size * 0.3) - size / 2, y: 3 - size * Critter.feet)
+                }
             }
         }
         .frame(height: 12)
+        .padding(.top, walker == nil ? 0 : size * 0.62)
         .animation(.spring(duration: 0.5, bounce: 0.2), value: value)
         .accessibilityHidden(true)
     }

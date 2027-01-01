@@ -22,15 +22,15 @@ struct ImportRoutines: View {
                     PasteButton(payloadType: String.self) { s in Task { @MainActor in add(s.joined(separator: "\n")) } }
                     if let busy { HStack { Text(busy); Spacer(); ProgressView() } }
                     if let note { Text(note).font(.subheadline).foregroundStyle(Palette.soft) }
-                } footer: { Text("Your plan is read on this iPhone. Nothing is uploaded.") }
+                }
                 Section {
                     TextField("Monday: Push\nBench press 3x10\nShoulder press 3 sets of 8-12\n\nWednesday: Pull\nRow 3x10", text: $text, axis: .vertical).lineLimit(6...40)
                     if !text.isEmpty, RoutineTidy.ready {
-                        Button("Tidy up with Apple Intelligence", systemImage: "sparkles") { Task { await tidy() } }.disabled(busy != nil)
+                        Button("Tidy up with Apple Intelligence", systemImage: "text.badge.checkmark") { Task { await tidy() } }.disabled(busy != nil)
                     }
                     if let before { Button("Undo tidy up", systemImage: "arrow.uturn.backward") { text = before; self.before = nil } }
                     if !text.isEmpty { Button("Clear", role: .destructive) { text = ""; before = nil; note = nil } }
-                } header: { Text("Your plan") } footer: { Text("Fix anything that was misread here. Put each workout's name on its own line above its exercises.") }
+                } header: { Text("Your plan") } footer: { Text("Put each workout's name on its own line above its exercises.") }
 
                 ForEach(Array(found.routines.enumerated()), id: \.offset) { _, r in
                     Section {
@@ -47,9 +47,7 @@ struct ImportRoutines: View {
                 if !found.routines.isEmpty {
                     Section {
                         Picker("Save as", selection: $replace) { Text("My whole plan").tag(true); Text("Extra routines").tag(false) }
-                    } footer: {
-                        Text(replace ? "Replaces your current routines and sets your week. Workouts you've already logged stay." : "Keeps your current routines and your week.")
-                    }
+                    } footer: { if replace { Text("Replaces your current routines and week.") } }
                 }
             }
             .scrollContentBackground(.hidden).background(Palette.page)

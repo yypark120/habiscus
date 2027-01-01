@@ -4,15 +4,16 @@ import XCTest
 /// Uses the real menus for January 13, 2027, saved from dining.umich.edu.
 final class DiningTests: XCTestCase {
     static let menus = try! HallMenu.parse(String(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/menus-2027-01-13.json"), encoding: .utf8))
-    let targets = Targets(weightLb: 180, plan: .init())
+    let targets = Targets(weightLb: 180, heightIn: 68, plan: .init())
 
     func testTargetsMatchHandCalculation() {
-        // 81.65 kg, 61.23 kg lean: 370 + 21.6 × 61.23 = 1693; × 1.5 = 2539; − 500 = 2039.
-        XCTAssertEqual(targets.resting, 1690); XCTAssertEqual(targets.burn, 2540); XCTAssertEqual(targets.calories, 2040)
-        XCTAssertEqual(targets.protein, 165); XCTAssertEqual(targets.carbs, 180); XCTAssertEqual(targets.fat, 73); XCTAssertEqual(targets.fiber, 30); XCTAssertEqual(targets.poundsPerWeek, 1.0, accuracy: 0.01); XCTAssertFalse(targets.floored)
+        // 81.65 kg, 172.72 cm. Lean: 0.3295 × 81.65 + 0.37 × 172.72 − 33.75 = 57.06 kg.
+        // 370 + 21.6 × 57.06 = 1602; × 1.5 = 2404; − 500 = 1904.
+        XCTAssertEqual(targets.resting, 1600); XCTAssertEqual(targets.burn, 2400); XCTAssertEqual(targets.calories, 1900)
+        XCTAssertEqual(targets.protein, 165); XCTAssertEqual(targets.carbs, 165); XCTAssertEqual(targets.fat, 64); XCTAssertEqual(targets.fiber, 30); XCTAssertEqual(targets.poundsPerWeek, 1.0, accuracy: 0.01); XCTAssertFalse(targets.floored)
     }
     func testNeverBelowRestingBurn() {
-        let t = Targets(weightLb: 130, plan: .init(bodyFat: 20, activity: 1.35, deficit: 750))
+        let t = Targets(weightLb: 130, heightIn: 65, plan: .init(activity: 1.35, deficit: 750))
         XCTAssertTrue(t.floored); XCTAssertEqual(t.calories, t.resting)
     }
     func testNoCutWhenAlreadyLight() {
@@ -27,14 +28,14 @@ final class DiningTests: XCTestCase {
     }
     func testAimSharesOutWhatIsLeft() {
         let served = ["Breakfast", "Lunch", "Dinner"]
-        XCTAssertEqual(MealPlanner.aim(for: "Lunch", served: served, eaten: [], targets: targets, minuteNow: nil).calories, 2040 * 0.35, accuracy: 1)
+        XCTAssertEqual(MealPlanner.aim(for: "Lunch", served: served, eaten: [], targets: targets, minuteNow: nil).calories, 1900 * 0.35, accuracy: 1)
         let ate = [Meal(name: "x", calories: 500, protein: 30, slot: "Breakfast")]
-        XCTAssertEqual(MealPlanner.aim(for: "Lunch", served: served, eaten: ate, targets: targets, minuteNow: 720).calories, 1540 * 0.35 / 0.75, accuracy: 1)
+        XCTAssertEqual(MealPlanner.aim(for: "Lunch", served: served, eaten: ate, targets: targets, minuteNow: 720).calories, 1400 * 0.35 / 0.75, accuracy: 1)
     }
     func testEatingOutShrinksTheNextMeal() {
         let out = [Meal(name: "Burger and fries", calories: 1400, slot: "Lunch", place: "Somewhere", rough: true)]
         let dinner = MealPlanner.aim(for: "Dinner", served: ["Breakfast", "Lunch", "Dinner"], eaten: out, targets: targets, minuteNow: 1020)
-        XCTAssertEqual(dinner.calories, 640, accuracy: 1); XCTAssertEqual(dinner.protein, 65)
+        XCTAssertEqual(dinner.calories, 500, accuracy: 1); XCTAssertEqual(dinner.protein, 65)
     }
     func testAvoidedFoodNeverSuggested() {
         for hall in Self.menus { for meal in hall.meals! {
