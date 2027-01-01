@@ -58,7 +58,7 @@ struct MealSheet: View {
                     number("Protein", $m.protein, "g"); number("Carbs", $m.carbs, "g"); number("Fiber", $m.fiber, "g"); number("Fat", $m.fat, "g")
                     if track.contains(.sugar) { number("Sugar", $m.sugar, "g") }
                     if track.contains(.sodium) { number("Sodium", $m.sodium, "mg") }
-                } header: { Text("Nutrition") } footer: { Text("Calories and nutrition are estimates, not medical advice.") } }
+                } header: { Text("Nutrition") } footer: { Text("Estimates, not medical advice.") } }
                 if editing == nil && !before.isEmpty {
                     Section("Had it before") {
                         ForEach(before) { b in
@@ -257,7 +257,7 @@ struct ReadingSheet: View {
         NavigationStack {
             Form {
                 if !open.isEmpty {
-                    Section("Reading now") {
+                    Section {
                         ForEach(open) { b in
                             Button { Feedback.play(.rustle); bookID = b.id } label: {
                                 HStack {
@@ -271,11 +271,11 @@ struct ReadingSheet: View {
                             }
                             .swipeActions { Button("Finished") { finish(b) }.tint(Palette.moss) }
                         }
-                    }
+                    } header: { Text("Reading now") } footer: { Text("Swipe left to finish a book.") }
                     Section {
                         if timed { Stepper("\(minutes) minutes", value: $minutes, in: 5...600, step: 5) }
                         Stepper(timed && pages == 0 ? "Pages (optional)" : "\(pages) pages", value: $pages, in: (timed ? 0 : 1)...500)
-                    } footer: { Text("Swipe a book to mark it finished.") }
+                    }
                 }
                 Section(open.isEmpty ? "What are you reading?" : "") {
                     if adding || open.isEmpty {
@@ -303,7 +303,7 @@ struct ReadingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(timed ? "Log \(minutes) min" : "Log \(pages)") {
+                    Button("Log") {
                         guard let bookID else { return }
                         Feedback.play(.tap)
                         store.update(key) { $0.reading.append(.init(bookID: bookID, pages: pages, minutes: timed ? minutes : nil)) }
@@ -376,7 +376,7 @@ struct SnapshotCard: View {
         let photos = [f.contains(.progressPhoto) ? d.progressPhoto : nil, f.contains(.outfitPhoto) ? d.outfitPhoto : nil].compactMap { $0 }
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Challenge.number(for: key, settings: store.settings, days: store.days).map { "Day \($0)" } ?? "Before day 1").font(.title3.bold())
+                Text(Challenge.number(for: key, settings: store.settings, days: store.days).map { "Day \($0)" } ?? "Before day 1").crayon(.title3)
                 Text(key.dayTitle).font(.subheadline).foregroundStyle(Palette.soft)
                 Spacer()
                 if f.contains(.mood), let m = d.mood {
@@ -392,7 +392,7 @@ struct SnapshotCard: View {
             }
             if f.contains(.tasks) {
                 HStack(spacing: 6) {
-                    ForEach(d.goals.tasks) { t in Critter(kind: t, awake: d.isDone(t)).frame(width: 34).opacity(d.isDone(t) ? 1 : 0.5) }
+                    ForEach(d.goals.tasks) { t in Critter(kind: t, awake: d.isDone(t)).frame(width: 34).compositingGroup().opacity(d.isDone(t) ? 1 : 0.5) }
                     Spacer()
                     Text("\(d.doneCount)/\(d.neededCount)").font(.subheadline.weight(.semibold)).foregroundStyle(d.isComplete ? Palette.moss : Palette.soft)
                 }
@@ -426,7 +426,7 @@ struct SnapshotCard: View {
     private func lines(_ d: DayLog, _ f: [SnapshotField]) -> [(String, String)] {
         var out: [(String, String)] = []
         if f.contains(.weight), let w = d.weight { out.append(("scalemass.fill", store.settings.bodyUnit.text(w))) }
-        if f.contains(.water), d.waterTotal > 0 { out.append(("drop.fill", store.settings.water(d.waterTotal) + " (\(d.waterTotal) oz)")) }
+        if f.contains(.water), d.waterTotal > 0 { out.append(("drop.fill", store.settings.water(d.waterTotal))) }
         if f.contains(.workouts) {
             for (s, icon) in [(d.main, "dumbbell.fill"), (d.outdoor, "figure.walk")] {
                 if let m = s.minutes { out.append((icon, "\(s.plan?.title ?? "Workout"), \(m) min")) }

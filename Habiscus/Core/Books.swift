@@ -103,7 +103,7 @@ enum BookPicker {
         }
         let fresh = open.filter { b in !out.contains { $0.book == b } && b.topics.allSatisfy { (t.score[$0] ?? 0) >= -0.5 } && (t.score[b.topics[0]] ?? 0) <= 0.5 }
             .map { b in (b, b.topics.reduce(0) { $0 + (t.score[$1] ?? 0) }) }.sorted { ($0.1, $0.0.title) < ($1.1, $1.0.title) }.map(\.0)
-        out += spread(fresh, page: 0, count: fresh.count).map { .init(book: $0, why: "New ground: \($0.topics[0].label.lowercased())") }
+        out += spread(fresh, page: 0, count: fresh.count).map { .init(book: $0, why: $0.topics[0].label) }
         return window(out, page: page, count: count)
     }
 

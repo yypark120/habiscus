@@ -11,6 +11,26 @@ extension UIColor {
     }
 }
 
+/// The crayon lettering, for titles only. Body text stays in the system font.
+enum Crayon {
+    static let name = "DarumadropOne-Regular"
+    /// Navigation bars are drawn by UIKit, so they are told separately.
+    @MainActor static func dressBars() {
+        func font(_ size: CGFloat, _ style: UIFont.TextStyle, max: CGFloat) -> UIFont { UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: name, size: size) ?? .preferredFont(forTextStyle: style), maximumPointSize: max) }
+        UINavigationBar.appearance().titleTextAttributes = [.font: font(21, .headline, max: 27)]
+        let inset = NSMutableParagraphStyle() // lines the title up with the text in the cards, not their outer edge
+        inset.firstLineHeadIndent = 20; inset.headIndent = 20; inset.lineBreakMode = .byTruncatingTail
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: font(40, .largeTitle, max: 60), .paragraphStyle: inset]
+    }
+}
+extension View {
+    /// Sized to look level with the system font, whose capitals are taller.
+    func crayon(_ style: Font.TextStyle) -> some View {
+        let size: CGFloat = switch style { case .largeTitle: 42; case .title: 33; case .title2: 27; case .title3: 24; default: 20 }
+        return font(.custom(Crayon.name, size: size, relativeTo: style)).fontDesign(nil) // a font design would swap it for the system font
+    }
+}
+
 enum Palette {
     static let page = Color(0xEEF3E2, 0x111A15)
     static let card = Color(0xFBFCF5, 0x1C2821)
@@ -23,6 +43,7 @@ enum Palette {
     static let sun = Color(0x885E0E, 0xF0C65C)
     static let plum = Color(0x83517D, 0xCD9CC6)
     static let bark = Color(0x95562C, 0xE2A470)
+    static let petal = Color(0xB3264F, 0xFF93A8)
     static let pear = Color(0x556F19, 0xC3DA62)
     static let stone = Color(0x5B6870, 0xAEBCC6)
     /// Text over the hill.
@@ -48,15 +69,15 @@ struct Card<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Text(title).font(.title3.bold())
+            if !title.isEmpty { HStack(spacing: 8) {
+                Text(title).crayon(.title3)
                 if done {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss)
                         .transition(.scale.combined(with: .opacity)).accessibilityLabel("Done")
                 }
                 Spacer(minLength: kind == nil ? 0 : 72)
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .combine) }
             content
         }
         .foregroundStyle(Palette.ink)
@@ -86,7 +107,7 @@ struct Meter: View {
             }
             .overlay(alignment: .topLeading) {
                 if let walker {
-                    Critter(kind: walker, awake: walking || value >= 1, lively: true).frame(width: size, height: size)
+                    Critter(kind: walker, awake: walking || value >= 1, lively: true, grass: false).frame(width: size, height: size)
                         .offset(x: min(max(x, size * 0.3), g.size.width - size * 0.3) - size / 2, y: 3 - size * Critter.feet)
                 }
             }

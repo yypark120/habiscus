@@ -14,7 +14,7 @@ struct TodayView: View {
                         if t == .water { withAnimation { scroll.scrollTo("water", anchor: .center) } } else { router.open(t, key: key) }
                     }
                     .frame(height: 400)
-                    .overlay(alignment: .topLeading) { header(c, log: log).padding(.top, 66).padding(.horizontal, 22) }
+                    .overlay(alignment: .topLeading) { header(c, log: log).padding(.top, 56).padding(.horizontal, 22) }
                     .padding(.bottom, -14)
                     VStack(spacing: 22) {
                         if c.phase == .active, let m = c.lastReset, c.start == store.today { RestartCard(missed: m) }
@@ -24,7 +24,7 @@ struct TodayView: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                         .buttonStyle(MainButton()).controlSize(.large).padding(.top, 4)
-                        Button("Change this page", systemImage: "slider.horizontal.3") { Feedback.play(.tap); arranging = true }.buttonStyle(.glass)
+                        Button("Edit Today", systemImage: "slider.horizontal.3") { Feedback.play(.tap); arranging = true }.buttonStyle(.glass)
                     }
                     .padding(.horizontal, 16)
                 }
@@ -47,13 +47,13 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 2) {
             switch c.phase {
             case .upcoming(let n):
-                Text(n == 1 ? "Starts tomorrow" : "Starts in \(n) days").font(.largeTitle.bold())
+                Text(n == 1 ? "Starts tomorrow" : "Starts in \(n) days").crayon(.largeTitle)
                 Text("Anything you log today is practice.").font(.subheadline)
             case .active:
-                Text("Day \(c.dayNumber)").font(.largeTitle.bold()).contentTransition(.numericText())
+                Text("Day \(c.dayNumber)").crayon(.largeTitle).contentTransition(.numericText())
                 Text("\(log.doneCount) of \(log.neededCount) done today").font(.subheadline)
             case .finished:
-                Text("75 days, done").font(.largeTitle.bold())
+                Text("75 days, done").crayon(.largeTitle)
                 Text("You can keep logging for as long as you like.").font(.subheadline)
             }
         }
@@ -68,7 +68,7 @@ struct RestartCard: View {
     @State private var fixing = false
     var body: some View {
         Card(title: "Back to day 1") {
-            Text("\(missed.dayTitle) wasn't finished, so the count starts again. Earlier days stay in your timeline. If you did finish and forgot to log something, add it and your count comes back.")
+            Text("\(missed.dayTitle) wasn't finished. Earlier days are saved. If you did finish, log what's missing to get your count back.")
                 .font(.subheadline).foregroundStyle(Palette.soft)
             Button("Fix \(missed.dayTitle)") { Feedback.play(.tap); fixing = true }.buttonStyle(.glass)
         }
@@ -123,7 +123,6 @@ struct DayCards: View {
                 }
             }
             Meter(value: Double(log.waterTotal) / Double(max(log.goals.waterOz, 1)), tint: Palette.water)
-            Text(unit.others(log.waterTotal, bottle: bottle)).font(.subheadline).foregroundStyle(Palette.soft)
             GlassEffectContainer(spacing: 10) {
                 // Side by side, or stacked when the text is very large.
                 (type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
@@ -154,7 +153,7 @@ struct DayCards: View {
                         Critter(kind: t, awake: log.isDone(t), lively: true).frame(width: 84, height: 84).padding(.horizontal, -12).padding(.vertical, -10)
                         VStack(alignment: .leading) {
                             Text((s.plan ?? store.makePlan(t, key: key, variant: s.variant)).title)
-                            Text(s.minutes.map { "\($0) min done" } ?? (s.runningSince != nil ? "In progress" : t == .main ? "Main" : "Outdoors"))
+                            Text(s.minutes.map { "\($0) min" } ?? (s.runningSince != nil ? "In progress" : t == .main ? "Main" : "Outdoor"))
                                 .font(.subheadline).foregroundStyle(Palette.soft)
                         }
                         Spacer()
@@ -175,7 +174,7 @@ struct DayCards: View {
                 Stepper(value: .init(get: { log[keyPath: path].minutes ?? 0 }, set: { v in
                     store.update(key) { $0[keyPath: path].minutes = v == 0 ? nil : v }
                 }), in: 0...240, step: 5) {
-                    Text("\(t == .main ? "Main" : "Outdoors"): \(log[keyPath: path].minutes ?? 0) min")
+                    Text("\(t == .main ? "Main" : "Outdoor"): \(log[keyPath: path].minutes ?? 0) min")
                 }
             }
         }
@@ -186,7 +185,7 @@ struct DayCards: View {
             let plan = store.settings.food
             if !log.meals.isEmpty {
                 if !plan.track.isEmpty {
-                    Text(plan.track.map { store.progress($0, log) + ($0 == .calories ? "" : " " + ($0 == .carbs && plan.netCarbs ? "net carbs" : $0.rawValue)) }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
+                    Text(plan.track.map { store.progress($0, log) + ($0 == .calories ? "" : " " + ($0 == .carbs && plan.netCarbs ? "net carbs" : $0.rawValue)) }.map { $0.replacing(" ", with: "\u{a0}") }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
                 }
                 ForEach(log.meals) { m in
                     Button { Feedback.play(.tap); editing = m } label: {
@@ -292,8 +291,7 @@ struct DayCards: View {
     private func weight(_ log: DayLog) -> some View {
         Card(title: "Weight", done: log.weight != nil) {
             SideBySide {
-                Text(log.weight.map(store.settings.bodyUnit.text) ?? "Not logged").font(.title3.weight(.semibold))
-                    .foregroundStyle(log.weight == nil ? Palette.soft : Palette.ink)
+                if let w = log.weight { Text(store.settings.bodyUnit.text(w)).font(.title3.weight(.semibold)) }
                 Spacer()
                 Button(log.weight == nil ? "Weigh in" : "Change") { show(.weight(key)) }.buttonStyle(.glass)
             }

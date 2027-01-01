@@ -16,17 +16,17 @@ There is no account, and nothing you log is uploaded. Your log stays on your pho
 
 ## What you can change
 
-Apart from the 75 days, almost everything can be changed in Settings:
+The first time you open the app, a short setup explains each tab and asks for its main settings. Apart from the 75 days, almost everything can be changed later in Settings:
 
 - **Food:** lose, stay the same or gain, with your own pace. Set how many carbs you want, including keto and net carbs, or type in your own calories and nutrients. You can choose which numbers to show, or hide them all.
 - **Diets:** vegetarian, vegan, pescatarian, halal, kosher, gluten free, dairy free, nut free and others. You can also add your own rules and foods to avoid.
 - **Workouts:** how long each one lasts, what you do outdoors, which kinds the app can pick, and exercises to leave out.
 - **Everything else:** pounds or kilograms, a goal weight, pages or minutes of reading, a book goal, reminder times, days and wording, and the order of the cards on the Today screen.
-- **Creatures:** rename them, use your own pictures, and pick one for the app icon. They move and make small sounds when you tap or drag them. Sounds, creature voices and haptics have separate switches.
+- **Creatures:** rename them, use your own pictures, and pick one for the app icon. They move when you tap or drag them, and each has its own kind of sound, such as bubbles, whistles or knocks on wood. Sounds, creature voices and haptics have separate switches.
 
 Diets go by Michigan Dining's own labels, allergen lists and dish names. The app can't check halal or kosher certification or cross-contact, so ask the dining staff if that matters to you. Few dishes are labeled kosher: 15 of 532 dishes on the January 13, 2027 menus of eight halls.
 
-The hill has morning, midday, evening and night light, and the app goes dark at night. It works out sunrise and sunset from your phone's clock and time zone, so it never asks for your location. To follow your iPhone's setting, or stay light or dark, change **Light and dark** in Settings.
+The hill has morning, midday, evening and night light, and the app goes dark at night. It works out sunrise and sunset from your phone's clock and time zone, so it never asks for your location. Under **Light and dark** in Settings you can choose light, dark or automatic. Automatic follows the time of day, or your iPhone's setting if you'd rather.
 
 ## Health and safety
 
@@ -68,3 +68,5 @@ This project is not affiliated with the University of Michigan, Michigan Dining 
 ## License
 
 [MIT](LICENSE)
+
+The title font is [Darumadrop One](https://github.com/ManiackersDesign/darumadrop), under the [SIL Open Font License](Habiscus/Fonts/DarumadropOne-OFL.txt).

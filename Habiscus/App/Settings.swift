@@ -9,14 +9,11 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 if notifications == .denied {
-                    Section { Button("Notifications are off. Open Settings to turn them on.") { UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!) } }
+                    Section { Button("Turn on notifications in iPhone Settings") { UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!) } }
                 }
                 Section("Challenge") {
                     StartDatePicker()
-                    Picker("If you miss a day", selection: store.bind(\.missRule)) {
-                        Text("Back to day 1").tag(MissRule.restart)
-                        Text("Keep my count").tag(MissRule.keepGoing)
-                    }
+                    MissRulePicker()
                     NavigationLink("Daily goals") { GoalsForm() }
                     Picker("New day starts at", selection: store.bind(\.rolloverHour)) { ForEach(0..<6) { Text($0 == 0 ? "Midnight" : "\($0) AM").tag($0) } }
                 }
@@ -31,18 +28,13 @@ struct SettingsView: View {
                 }
                 Section("Look and feel") {
                     NavigationLink("Cards on Today") { TodayCardsForm() }
-                    NavigationLink("Snapshot contents") { SnapshotForm() }
+                    NavigationLink("Daily snapshot") { SnapshotForm() }
                     NavigationLink("Creatures") { CompanionsForm() }
                     NavigationLink("App icon") { AppIconForm() }
-                    Picker("Light and dark", selection: store.bind(\.appearance)) { ForEach(Look.allCases) { Text($0.label).tag($0) } }
                 }
+                Section("Light and dark") { LookPicker() }
                 Section("Sound and touch") {
-                    Toggle("Sounds", isOn: store.bind(\.sounds)).onChange(of: store.settings.sounds) { Feedback.play(.wake) }
-                    if store.settings.sounds {
-                        Toggle("Creature voices", isOn: store.bind(\.voices)).onChange(of: store.settings.voices) { Feedback.voice(.water, .hello) }
-                        LabeledContent("Volume") { Slider(value: store.bind(\.volume), in: 0.1...1) { Text("Volume") } onEditingChanged: { if !$0 { Feedback.play(.wake) } } }
-                    }
-                    Toggle("Haptics", isOn: store.bind(\.haptics)).onChange(of: store.settings.haptics) { Feedback.play(.wake) }
+                    SoundFields()
                 }
                 Section { NavigationLink("Health and safety") { HealthPage() } } footer: { Text("General guidelines, not medical advice.") }
                 Section {
@@ -87,26 +79,21 @@ struct GoalsForm: View {
         Form {
             Section {
                 WaterGoalStepper()
-                let g = store.settings.goals
-                Stepper("Main workout: \(g.minutes) min", value: .init(get: { g.minutes }, set: { v in store.updateSettings { $0.goals.outdoorMinutes = $0.goals.length(.outdoor); $0.goals.minutes = v } }), in: 5...180, step: 5)
-                Stepper("Outdoor workout: \(g.length(.outdoor)) min", value: .init(get: { g.length(.outdoor) }, set: { v in store.updateSettings { $0.goals.outdoorMinutes = v } }), in: 5...180, step: 5)
-                Picker("Count reading in", selection: .init(get: { g.readMinutes != nil }, set: { m in store.updateSettings { $0.goals.readMinutes = m ? 20 : nil } })) { Text("Pages").tag(false); Text("Minutes").tag(true) }
-                if let m = g.readMinutes {
-                    Stepper("Reading: \(m) minutes", value: .init(get: { m }, set: { v in store.updateSettings { $0.goals.readMinutes = v } }), in: 5...240, step: 5)
-                } else { Stepper("Reading: \(g.pages) pages", value: store.bind(\.goals.pages), in: 1...200) }
+                WorkoutLengths()
+                ReadingGoal()
             }
-            Section { HealthNote("Goals are general guidelines, not medical advice. A gallon of water is more than most people need, so spread it out.") }
+            HealthSection("General guidelines, not medical advice. A gallon of water is more than most people need, so spread it out.")
             Section {
                 Picker("Show water in", selection: store.bind(\.waterUnit)) { ForEach(WaterUnit.allCases) { Text($0.label).tag($0) } }
-                Stepper("My bottle: \(store.settings.bottleOz) oz (\(WaterUnit.metric.text(store.settings.bottleOz, bottle: 1)))", value: store.bind(\.bottleOz), in: 8...80)
+                BottleField()
             } header: { Text("Water units") }
             Section {
                 ForEach(store.settings.sips.indices, id: \.self) { i in
-                    Stepper("\(store.settings.sips[i]) oz (\(WaterUnit.metric.text(store.settings.sips[i], bottle: 1)))", value: .init(get: { i < store.settings.sips.count ? store.settings.sips[i] : 8 }, set: { v in store.updateSettings { $0.sips[i] = v } }), in: 1...64)
+                    Stepper("\(store.settings.sips[i]) oz (\(WaterUnit.metric.text(store.settings.sips[i], bottle: 1)))", value: .init(get: { i < store.settings.sips.count ? store.settings.sips[i] : 8 }, set: { v in store.updateSettings { $0.sips[i] = v } }), in: 1...200)
                 }
                 .onDelete(perform: store.settings.sips.count > 1 ? { set in store.updateSettings { $0.sips.remove(atOffsets: set) } } : nil)
-                if store.settings.sips.count < 4 { Button("Add a button") { store.updateSettings { $0.sips.append(min(($0.sips.max() ?? 8) + 8, 64)) } } }
-            } header: { Text("Quick-add water") } footer: { Text("Swipe one to remove it.") }
+                if store.settings.sips.count < 4 { Button("Add an amount") { store.updateSettings { $0.sips.append(min(($0.sips.max() ?? 8) + 8, 64)) } } }
+            } header: { Text("Quick-add water") } footer: { if store.settings.sips.count > 1 { Text("Swipe to remove.") } }
             Section("What a full day needs") {
                 ForEach(TaskKind.allCases) { t in
                     Toggle(t.label, isOn: .init(get: { store.settings.goals.tasks.contains(t) }, set: { on in
@@ -117,6 +104,29 @@ struct GoalsForm: View {
             }
         }
         .formPage().navigationTitle("Daily goals")
+    }
+}
+
+/// Type the size of your bottle, in ounces or millilitres.
+struct BottleField: View {
+    @Environment(Store.self) private var store
+    @State private var typed = ""
+    @FocusState private var focused: Bool
+    private var size: String { "\(store.settings.bottleML ?? store.settings.bottleOz)" }
+    var body: some View {
+        HStack(spacing: 4) { // not LabeledContent, which would read "My bottle" again on both controls
+            Text("My bottle").accessibilityHidden(true)
+            TextField(size, text: $typed).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($focused)
+                .foregroundStyle(Palette.soft).accessibilityLabel("Bottle size")
+            Picker("Bottle unit", selection: .init(get: { store.settings.bottleML != nil }, set: { metric in
+                store.updateSettings { s in s.setBottle(metric ? WaterUnit.ml(s.bottleOz) : s.bottleOz, metric: metric) }
+                typed = size
+            })) { Text("oz").tag(false); Text("mL").tag(true) }.labelsHidden().fixedSize()
+        }
+        .toolbar { if focused { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { focused = false } } } }
+        .onAppear { typed = size }
+        .onChange(of: typed) { if focused, let n = Int(typed) { store.updateSettings { s in s.setBottle(n, metric: s.bottleML != nil) } } }
+        .onChange(of: focused) { typed = focused ? "" : size } // starts empty with the old size as a hint; leaving puts back the last good one
     }
 }
 
@@ -135,41 +145,14 @@ struct RoutinesForm: View {
     @Environment(Store.self) private var store
     @State private var importing = false
 
-    private enum Outdoor: Hashable { case kind(OutdoorKind), mine(UUID), pick }
-    private var outdoor: Binding<Outdoor> {
-        .init(get: {
-            let s = store.settings
-            return !s.morningRun ? .pick : s.outdoorKind == .routine ? s.outdoorRoutine.map { .mine($0) } ?? .pick : .kind(s.outdoorKind)
-        }, set: { o in store.updateSettings { s in
-            s.morningRun = o != .pick
-            switch o {
-            case .kind(let k): s.outdoorKind = k
-            case .mine(let id): s.outdoorKind = .routine; s.outdoorRoutine = id
-            case .pick: break
-            }
-        } })
-    }
-
     var body: some View {
         let s = store.settings
         Form {
             Section {
-                Picker("Equipment", selection: store.bind(\.equipment)) { ForEach(Equipment.allCases) { Text($0.label).tag($0) } }
-                Picker("Main workout", selection: store.bind(\.mainPlan)) {
-                    Text("My routines in turn").tag(MainPlan.rotate)
-                    Text("By weekday").tag(MainPlan.week)
-                    Text("Pick for me").tag(MainPlan.pick)
-                }
+                MainWorkoutFields()
             }
             Section {
-                Picker("Start with", selection: outdoor) {
-                    Text("Run").tag(Outdoor.kind(.run)); Text("Walk").tag(Outdoor.kind(.walk)); Text("Bike ride").tag(Outdoor.kind(.ride))
-                    ForEach(s.routines.filter { !$0.text.isEmpty }) { Text($0.name).tag(Outdoor.mine($0.id)) }
-                    Text("Pick for me").tag(Outdoor.pick)
-                }
-                if s.morningRun, [.run, .ride].contains(s.outdoorKind) {
-                    Stepper("\(s.outdoorKind == .run ? "Run" : "Ride") for \(min(s.outdoorActive, s.goals.length(.outdoor))) min", value: .init(get: { min(s.outdoorActive, s.goals.length(.outdoor)) }, set: { v in store.updateSettings { $0.outdoorActive = v } }), in: 5...max(5, s.goals.length(.outdoor)), step: 5)
-                }
+                OutdoorStart()
             } header: { Text("Outdoor workout") } footer: { Text("Set how long each workout lasts in Daily goals.") }
             Section("My routines") {
                 ForEach(store.settings.routines) { r in NavigationLink(r.name.isEmpty ? "Untitled" : r.name) { RoutineEditor(id: r.id) } }
@@ -200,7 +183,7 @@ struct RoutinesForm: View {
                         .disabled(!s.skipFocuses.contains(f) && s.skipFocuses.count == WorkoutPicker.choices.count - 1)
                 }
             } header: { Text("Kinds to pick from") } footer: { Text("Used for easy days, swaps and Pick for me.") }
-            WordList(title: "Never pick", prompt: "Squat, press…", words: store.bind(\.avoidExercises), lowercase: true, footer: "Leaves out any exercise with that word, for an injury or one you dislike. Your own routines stay as written.")
+            WordList(title: "Never pick", prompt: "Squat, press…", words: store.bind(\.avoidExercises), lowercase: true, footer: "Skips exercises with these words. Your own routines aren't changed.")
         }
         .formPage().navigationTitle("Workouts")
         #if DEBUG
@@ -241,15 +224,15 @@ struct SnapshotForm: View {
                 }
             }
         }
-        .formPage().navigationTitle("Snapshot contents")
+        .formPage().navigationTitle("Daily snapshot")
     }
 }
 
 struct AppIconForm: View {
     @State private var current = UIApplication.shared.alternateIconName
     @State private var failed: String?
-    /// The pear is the icon Habiscus is built with, so it has no name of its own.
-    private func name(_ t: TaskKind) -> String? { t == .diet ? nil : "AppIcon-\(t.rawValue)" }
+    /// The hibiscus is the icon Habiscus is built with, so it has no name of its own.
+    private func name(_ t: TaskKind) -> String? { t == .outdoor ? nil : "AppIcon-\(t.rawValue)" }
 
     var body: some View {
         ScrollView {
@@ -288,8 +271,7 @@ struct CompanionsForm: View {
                 ForEach(TaskKind.allCases) { t in
                     let custom = store.settings.companionImages[t.rawValue]
                     SideBySide(spacing: 14) {
-                        PlayfulCritter(kind: t, awake: true, size: 64).padding(-8)
-                            .background(Circle().fill(Color(red: 0.74, green: 0.86, blue: 0.80)).frame(width: 64, height: 64)).padding(.vertical, 6)
+                        DiscCritter(kind: t, size: 64).padding(.horizontal, -8).padding(.vertical, -2)
                         VStack(alignment: .leading) {
                             TextField(Critter.original(t), text: .init(get: { store.settings.creatureNames[t.rawValue] ?? "" }, set: { v in store.updateSettings { $0.creatureNames[t.rawValue] = v.isEmpty ? nil : String(v.prefix(16)) } }), placeholder: Palette.ink).font(.headline).accessibilityLabel("Name for the \(t.label) creature")
                             Text(t.label).font(.subheadline).foregroundStyle(Palette.soft)
@@ -322,76 +304,5 @@ struct CompanionsForm: View {
                 (picking, item) = (nil, nil)
             }
         }
-    }
-}
-
-struct OnboardingView: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dynamicTypeSize) private var type
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    VStack(spacing: 12) {
-                        LazyVGrid(columns: Array(repeating: .init(.flexible()), count: type.isAccessibilitySize ? 2 : 3), spacing: 10) {
-                            ForEach(TaskKind.allCases) { t in
-                                VStack(spacing: 0) {
-                                    PlayfulCritter(kind: t, awake: true, size: 120).frame(height: 96)
-                                    Text(Critter.name(t)).font(.headline).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.5)
-                                    Text(t.label).font(.caption).multilineTextAlignment(.center).foregroundStyle(Palette.soft)
-                                }
-                                .accessibilityElement(children: .combine)
-                            }
-                        }
-                        Text("Each creature has one daily task, and sleeps until you finish it.")
-                            .font(.subheadline).foregroundStyle(Palette.soft).multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .listRowBackground(Color.clear)
-                Section {
-                    StartDatePicker()
-                    BodyFields()
-                    Picker("Equipment", selection: store.bind(\.equipment)) { ForEach(Equipment.allCases) { Text($0.label).tag($0) } }
-                }
-                Section {
-                    NavigationLink { FoodPlanForm() } label: { LabeledContent("Food plan", value: store.settings.food.diets.first?.label ?? (store.settings.food.deficit > 0 ? "Lose weight" : store.settings.food.deficit < 0 ? "Gain weight" : "Stay the same")) }
-                    NavigationLink("Workouts") { RoutinesForm() }
-                    NavigationLink("Daily goals") { GoalsForm() }
-                    NavigationLink("Cards on Today") { TodayCardsForm() }
-                    NavigationLink { HabitsForm() } label: { LabeledContent("Habits", value: store.settings.goals.habits.isEmpty ? "Add" : "\(store.settings.goals.habits.count)") }
-                    NavigationLink { InterestsForm() } label: { LabeledContent("Book interests", value: store.settings.interests.isEmpty ? "Choose" : "\(store.settings.interests.count)") }
-                } header: { Text("Make it yours") } footer: { Text("You can change all of this later in Settings.") }
-                Section {
-                    Picker("If you miss a day", selection: store.bind(\.missRule)) {
-                        Text("Back to day 1").tag(MissRule.restart)
-                        Text("Keep my count").tag(MissRule.keepGoing)
-                    }
-                } footer: {
-                    Text("A day is missed if anything is unfinished at \(store.settings.rolloverHour == 0 ? "midnight" : "\(store.settings.rolloverHour) AM").")
-                }
-                Section {
-                    WaterGoalStepper()
-                } footer: {
-                    Text("Spread it through the day rather than drinking a lot at once.")
-                }
-                Section("Before you start") {
-                    Text(HealthPage.short)
-                    Text(HealthPage.ask)
-                    NavigationLink("Health and safety") { HealthPage() }
-                }
-            }
-            .formPage()
-            .navigationTitle("Welcome to Habiscus").fittingTitle()
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    Feedback.play(.bloom)
-                    store.updateSettings { $0.onboarded = true }
-                    Task { await Notifier.ask() }
-                } label: { Text("Start").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6) }
-                .buttonStyle(MainButton()).padding(.horizontal, 24).padding(.bottom, 8)
-            }
-        }
-        .fontDesign(.rounded).tint(Palette.moss)
     }
 }

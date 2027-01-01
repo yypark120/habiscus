@@ -45,7 +45,7 @@ final class BookTests: XCTestCase {
         XCTAssertEqual(contrast([.habits], [read("Atomic Habits", 1)])[0].book.title, "Four Thousand Weeks")
         let p = contrast([.design, .technology])
         XCTAssertEqual(p.count, 2)
-        for b in p { XCTAssertFalse([.design, .technology].contains(b.book.topics[0]), b.book.title); XCTAssertTrue(b.why.hasPrefix("New ground")) }
+        for b in p { XCTAssertFalse([.design, .technology].contains(b.book.topics[0]), b.book.title); XCTAssertEqual(b.why, b.book.topics[0].label) }
         XCTAssertTrue(Set(similar([.design, .technology]).map(\.id)).isDisjoint(with: p.map(\.id)))
     }
     func testFictionOnlyWhenAllowed() {

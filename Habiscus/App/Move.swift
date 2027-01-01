@@ -11,11 +11,12 @@ struct MoveView: View {
                 header
                 VStack(spacing: 14) {
                     Picker("Workout", selection: $router.workout) {
-                        Text("Outdoors").tag(TaskKind.outdoor)
+                        Text("Outdoor").tag(TaskKind.outdoor)
                         Text("Main").tag(TaskKind.main)
                     }
                     .pickerStyle(.segmented)
-                    WorkoutView(task: router.workout, key: store.today).id(router.workout)
+                    ZStack(alignment: .top) { WorkoutView(task: router.workout, key: store.today).id(router.workout).transition(.opacity) }
+                        .animation(.smooth(duration: 0.3), value: router.workout)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -50,9 +51,9 @@ struct WorkoutView: View {
 
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(plan.title).font(.title2.bold())
+                Text(plan.title).crayon(.title2)
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 18)
             SideBySide(spacing: 8) {
             if !started {
                 Button("Swap workout", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
@@ -74,7 +75,7 @@ struct WorkoutView: View {
                     }
                 }
             }
-            HealthNote("Workouts are general guidelines, not medical advice. Stop if you get chest pain, dizziness or sharp joint pain.")
+            HealthNote("General guidelines, not medical advice. Stop if you get chest pain, dizziness or sharp joint pain.")
         }
         .foregroundStyle(Palette.ink)
         .sheet(isPresented: $finishing) { finishSheet(plan) }
@@ -82,7 +83,7 @@ struct WorkoutView: View {
 
     private func timer(_ s: Session) -> some View {
         let goal = store.log(key).goals.length(task)
-        return Card(title: s.minutes == nil ? "Timer" : "Done", done: (s.minutes ?? 0) >= goal) {
+        return Card(title: s.minutes.map { $0 >= goal ? "Done" : "Logged" } ?? "", done: (s.minutes ?? 0) >= goal) {
             if let m = s.minutes {
                 SideBySide(spacing: 8) {
                     Text("\(m) min").font(.title.bold())
@@ -90,7 +91,7 @@ struct WorkoutView: View {
                     Button("Edit") { Feedback.play(.tap); minutes = m; finishing = true }.buttonStyle(.glass)
                     Button("Undo") { Feedback.play(.rustle); store.update(key) { $0[keyPath: path].minutes = nil } }.buttonStyle(.glass)
                 }
-                if m < goal { Text("\(goal - m) more minutes would count toward today.").font(.subheadline).foregroundStyle(Palette.soft) }
+                if m < goal { Text("\(goal - m) more minutes to count today.").font(.subheadline).foregroundStyle(Palette.soft) }
             } else {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     let t = s.elapsed(at: ctx.date)
@@ -128,7 +129,7 @@ struct WorkoutView: View {
 
     private func finishSheet(_ plan: WorkoutPlan) -> some View {
         VStack(spacing: 22) {
-            Text("How long did you go?").font(.title3.bold())
+            Text("How long did you go?").crayon(.title3)
             Stepper("\(minutes) minutes", value: $minutes, in: 1...240).font(.title3)
             Button {
                 Feedback.play(.tap)

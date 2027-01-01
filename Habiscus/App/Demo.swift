@@ -104,7 +104,7 @@ enum Demo {
             g.fill(.init(x: 0, y: 0, width: 600, height: 800))
             UIColor(red: 0.55, green: 0.72, blue: 0.40, alpha: 1).setFill()
             UIBezierPath(ovalIn: .init(x: -250, y: 540, width: 1100, height: 600)).fill()
-            UIImage(named: creature)?.draw(in: .init(x: 90, y: 230, width: 420, height: 420))
+            for part in ["-grass", "", "-front"] { UIImage(named: creature + part)?.draw(in: .init(x: 90, y: 230, width: 420, height: 420)) }
         }
     }
 }

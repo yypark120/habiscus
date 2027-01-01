@@ -235,6 +235,8 @@ struct AppSettings: Codable, Equatable {
     var sips = [10, 15, 30]
     var waterUnit = WaterUnit.bottles
     var bottleOz = 30
+    /// The size as typed, when it was given in millilitres.
+    var bottleML: Int?
     var heightIn = 65.0
     var startWeight = 130.0
     var goalWeight: Double?
@@ -287,6 +289,14 @@ struct AppSettings: Codable, Equatable {
     var bookGoal: Int?
 
     var start: String { starts.last ?? "2027-01-01" }
+    /// Sets the bottle size in ounces or millilitres. Quick-add buttons that were parts of the old bottle become parts of the new one.
+    mutating func setBottle(_ size: Int, metric: Bool) {
+        let oz = metric ? Int((Double(size) / WaterUnit.mlPerOz).rounded()) : size
+        guard (8...200).contains(oz) else { return }
+        func parts(_ b: Int) -> [Int] { [3, 2, 1].map { Int((Double(b) / Double($0)).rounded()) } }
+        if sips == parts(bottleOz) { sips = parts(oz) }
+        bottleOz = oz; bottleML = metric ? size : nil
+    }
     func water(_ oz: Int) -> String { waterUnit.text(oz, bottle: bottleOz) }
     var appearance: Look { get { look ?? (followsSun ? .sun : .phone) } set { look = newValue; followsSun = newValue == .sun } }
     func name(_ m: Mood) -> String { moodNames[m.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? m.label }

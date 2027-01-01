@@ -6,6 +6,8 @@ struct HabiscusApp: App {
     @State private var store = Store.shared
     @State private var router = Router.shared
 
+    init() { Crayon.dressBars() }
+
     var body: some Scene {
         WindowGroup {
             RootView().environment(store).environment(router)
@@ -81,25 +83,33 @@ struct RootView: View {
     }
 
     private var look: Look { store.settings.appearance }
+    private var shade: ColorScheme? { look == .phone ? nil : look == .sun ? (sun == .night ? .dark : .light) : look == .dark ? .dark : .light }
 
     var body: some View {
         @Bindable var router = router
         @Bindable var store = store
-        TabView(selection: $router.tab) {
-            Tab("Today", systemImage: "leaf.fill", value: .today) { TodayView() }
-            Tab("Eat", systemImage: "fork.knife", value: .eat) { EatView() }
-            Tab("Move", systemImage: "figure.walk", value: .move) { MoveView() }
-            Tab("Journey", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill", value: .journey) { JourneyView() }
-            Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
+        ZStack { // the tabs only exist once setup is done, so VoiceOver can't wander behind it
+            if store.settings.onboarded {
+                TabView(selection: $router.tab) {
+                    Tab("Today", systemImage: "leaf.fill", value: .today) { TodayView() }
+                    Tab("Eat", systemImage: "fork.knife", value: .eat) { EatView() }
+                    Tab("Move", systemImage: "figure.walk", value: .move) { MoveView() }
+                    Tab("Journey", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill", value: .journey) { JourneyView() }
+                    Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
+                }
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .transition(.opacity)
+            } else {
+                OnboardingView().transition(.opacity)
+            }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .sheet(item: $router.sheet) { SheetView(sheet: $0) }
-        .fullScreenCover(isPresented: .constant(!store.settings.onboarded)) { OnboardingView().interactiveDismissDisabled() }
+        .sheet(item: $router.sheet) { SheetView(sheet: $0).scrollDismissesKeyboard(.immediately) }
+        .scrollDismissesKeyboard(.immediately) // number pads have no return key
         .alert("Something went wrong", isPresented: .init(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } })) {} message: {
             Text(store.saveError ?? "")
         }
         .environment(\.daypart, look == .sun ? sun : sun.fitting(dark: look == .phone ? scheme == .dark : look == .dark))
-        .preferredColorScheme(look == .phone ? nil : look == .sun ? (sun == .night ? .dark : .light) : look == .dark ? .dark : .light)
+        .preferredColorScheme(shade)
         .onChange(of: router.tab) { Feedback.play(.tap) }
         .onChange(of: phase, initial: true) { _, p in
             if p == .active { Feedback.ready(); sun = Self.now; store.refreshDay(); Notifier.reschedule(store) }

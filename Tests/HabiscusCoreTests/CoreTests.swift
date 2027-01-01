@@ -128,6 +128,14 @@ final class CoreTests: XCTestCase {
     func testWaterUnits() {
         XCTAssertEqual(WaterUnit.allCases.map { $0.text(128, bottle: 30) }, ["128 oz", "3,790 mL", "4.3 bottles"])
         XCTAssertEqual([10, 15, 30, 60].map { WaterUnit.bottles.sip($0, bottle: 30) }, ["⅓ bottle", "½ bottle", "1 bottle", "2 bottles"])
+        var s = AppSettings()
+        s.setBottle(750, metric: true)
+        XCTAssertEqual([s.bottleOz, s.bottleML], [25, 750]); XCTAssertEqual(s.sips, [8, 13, 25], "buttons follow the bottle")
+        XCTAssertEqual(s.sips.map { WaterUnit.bottles.sip($0, bottle: 25) }, ["⅓ bottle", "½ bottle", "1 bottle"])
+        s.sips = [12, 20]; s.setBottle(40, metric: false)
+        XCTAssertEqual(s.bottleOz, 40); XCTAssertNil(s.bottleML); XCTAssertEqual(s.sips, [12, 20], "your own amounts stay")
+        s.setBottle(7, metric: false); s.setBottle(99_999, metric: true)
+        XCTAssertEqual(s.bottleOz, 40, "sizes no bottle has are ignored")
     }
     func testFoodSearch() throws {
         let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Habiscus/foods.tsv")

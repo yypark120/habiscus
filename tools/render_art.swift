@@ -1,12 +1,12 @@
 // Renders Habiscus's creatures, hillside and app icon at four times of day. Run through tools/render_art.sh.
-// Usage: art [quality 0.1...1] [creatures|hill|icons|all] [times, such as 2,3]
+// Usage: art [quality 0.1...1] [creatures|hill|icons|all] [times, such as 2,3] [one creature, such as outdoor]
 // Times: 0 midday, 1 night, 2 morning, 3 evening.
 import AppKit
 import Metal
 import simd
 
 typealias V = SIMD3<Float>
-struct Params { var w: Int32 = 0, h: Int32 = 0, kind: Int32 = 0, asleep: Int32 = 0, night: Int32 = 0, spp: Int32 = 0, seed: Int32 = 0, backdrop: Int32 = 0; var tris: Float = 0, pad: Float = 0 }
+struct Params { var w: Int32 = 0, h: Int32 = 0, kind: Int32 = 0, asleep: Int32 = 0, night: Int32 = 0, spp: Int32 = 0, seed: Int32 = 0, backdrop: Int32 = 0; var tris: Float = 0; var layer: Int32 = 0 }
 struct RNG { var s: UInt64; mutating func f(_ a: Float = 0, _ b: Float = 1) -> Float { s = s &* 6364136223846793005 &+ 1442695040888963407; return a + (b - a) * Float((s >> 33) & 0xFFFFFF) / Float(0xFFFFFF) } }
 func lin(_ h: UInt32) -> V { let c = V(Float(h >> 16 & 255), Float(h >> 8 & 255), Float(h & 255)) / 255; return V(pow(c.x, 2.2), pow(c.y, 2.2), pow(c.z, 2.2)) }
 
@@ -102,16 +102,19 @@ func store(_ name: String, _ day: CGImage, _ night: CGImage, _ ext: String) {
     let q = CommandLine.arguments.count > 1 ? Float(CommandLine.arguments[1])! : 1, part = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "all"
     let kinds = ["water", "main", "outdoor", "diet", "reading", "photo"], t0 = Date()
     let times = CommandLine.arguments.count > 3 ? CommandLine.arguments[3].split(separator: ",").compactMap { Int($0) } : [0, 1, 2, 3]
+    let only = CommandLine.arguments.count > 4 ? CommandLine.arguments[4] : nil
     if part == "all" || part == "creatures" {
         var all: [[CGImage]] = Array(repeating: [], count: times.count * 2)
-        for (k, name) in kinds.enumerated() { for s in 0...1 {
+        for (k, name) in kinds.enumerated() where only == nil || only == name { for s in 0...1 {
             let m = tuft(k, asleep: s == 1), px = Int32(480 * max(q, 0.6))
-            let i = Dictionary(uniqueKeysWithValues: times.map { n in (n, render(Params(w: px, h: px, kind: Int32(k), asleep: Int32(s), night: Int32(n)), m, samples: Int(320 * q))) })
-            if q >= 1 { store("\(name)-\(s == 0 ? "awake" : "asleep")", i, "png") }
-            for (j, n) in times.enumerated() { all[j * 2 + s].append(i[n]!) }
+            // Three layers, so the app can move the creature and leave the grass where it is.
+            var i: [Int: [CGImage]] = [:]
+            for n in times { i[n] = (1...3).map { render(Params(w: px, h: px, kind: Int32(k), asleep: Int32(s), night: Int32(n), layer: Int32($0)), m, samples: Int(($0 == 2 ? 320 : 160) * q)) } }
+            if q >= 1 { for (l, part) in ["-grass", "", "-front"].enumerated() { store("\(name)-\(s == 0 ? "awake" : "asleep")\(part)", i.mapValues { $0[l] }, "png") } }
+            for (j, n) in times.enumerated() { all[j * 2 + s].append(contentsOf: i[n]!) }
         }; print(name, Int(Date().timeIntervalSince(t0)), "s") }
         save(canvas(1680, all.count * 280) { c in for (r, row) in all.enumerated() { c.setFillColor((times[r / 2] == 1 ? NSColor(srgbRed: 0.10, green: 0.21, blue: 0.20, alpha: 1) : NSColor(srgbRed: 0.47, green: 0.64, blue: 0.29, alpha: 1)).cgColor); c.fill(.init(x: 0, y: (all.count - 1 - r) * 280, width: 1680, height: 280))
-            for (i, im) in row.enumerated() { c.draw(im, in: .init(x: i * 280, y: (all.count - 1 - r) * 280, width: 280, height: 280)) } } }, "build/cast.png")
+            for (i, im) in row.enumerated() { c.draw(im, in: .init(x: i / 3 * 280, y: (all.count - 1 - r) * 280, width: 280, height: 280)) } } }, "build/cast.png")
     }
     if part == "all" || part == "hill" {
         let m = hill(), w = Int32(1290 * max(q, 0.5)), h = Int32(1524 * max(q, 0.5))
@@ -119,14 +122,14 @@ func store(_ name: String, _ day: CGImage, _ night: CGImage, _ ext: String) {
         if q >= 1 { store("hill", i, "jpg") }
         for (n, im) in i { save(im, "build/hill-\(["day", "night", "morning", "evening"][n]).png") }; print("hill", Int(Date().timeIntervalSince(t0)), "s")
     }
-    // App icons: each creature on the hill. The pear is the one the app starts with.
+    // App icons: each creature on the hill. The hibiscus is the one the app starts with.
     if part == "all" || part == "icons" {
         let back = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: "\(assets)/hill.imageset/day.jpg")))!.cgImage!
-        for (k, name) in kinds.enumerated() {
+        for (k, name) in kinds.enumerated() where only == nil || only == name {
             let one = render(Params(w: 1000, h: 1000, kind: Int32(k)), tuft(k, asleep: false), samples: Int(200 * q)), s = 1024 / CGFloat(back.width) * 1.5
-            let icon = canvas(1024, 1024) { c in c.draw(back, in: .init(x: -260, y: -330, width: CGFloat(back.width) * s, height: CGFloat(back.height) * s)); c.draw(one, in: .init(x: -18, y: 20, width: 1060, height: 1060)) }
+            let icon = canvas(1024, 1024) { c in c.draw(back, in: .init(x: -260, y: -330, width: CGFloat(back.width) * s, height: CGFloat(back.height) * s)); let side: CGFloat = name == "outdoor" ? 960 : 1060; c.draw(one, in: .init(x: 512 - side / 2, y: 20, width: side, height: side)) }
             guard q >= 1 else { save(icon, "build/icon-\(name).png"); continue }
-            for (folder, side, entry) in [("AppIcon\(name == "diet" ? "" : "-" + name).appiconset", 1024, #""platform":"ios","size":"1024x1024""#), ("icon-\(name).imageset", 240, #""scale":"1x""#)] {
+            for (folder, side, entry) in [("AppIcon\(name == "outdoor" ? "" : "-" + name).appiconset", 1024, #""platform":"ios","size":"1024x1024""#), ("icon-\(name).imageset", 240, #""scale":"1x""#)] {
                 let d = "\(assets)/\(folder)"; try! FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
                 save(canvas(side, side) { $0.draw(icon, in: .init(x: 0, y: 0, width: side, height: side)) }, "\(d)/icon.png")
                 try! #"{"images":[{"filename":"icon.png","idiom":"universal",\#(entry)}],"info":{"author":"xcode","version":1}}"#.write(toFile: "\(d)/Contents.json", atomically: true, encoding: .utf8)

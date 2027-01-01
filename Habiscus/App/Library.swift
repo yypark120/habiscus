@@ -17,7 +17,6 @@ struct BooksPage: View {
             Card(title: "\(got) of \(n) \(n == 1 ? "book" : "books")", done: got >= n) { Meter(value: Double(got) / Double(n), tint: TaskKind.reading.color) }
         }
         Card(title: "Reading now") {
-            if now.isEmpty { Text("Nothing yet. Pick one below or add your own.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(now) { b in
                 let read = store.pagesRead(b)
                 Button { editing = b } label: {
@@ -30,11 +29,11 @@ struct BooksPage: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button(now.isEmpty ? "Add a book" : "Log pages or add a book", systemImage: "plus") { Feedback.play(.tap); router.sheet = .reading(store.today) }.buttonStyle(.glass)
+            Button(now.isEmpty ? "Add a book" : "Log pages", systemImage: "plus") { Feedback.play(.tap); router.sheet = .reading(store.today) }.buttonStyle(.glass)
         }
         if blank {
             Card(title: "Your interests") {
-                Text("Pick a few and suggestions show up here. They change as you read and rate books.").font(.subheadline).foregroundStyle(Palette.soft)
+                Text("Pick a few to get book suggestions.").font(.subheadline).foregroundStyle(Palette.soft)
                 Button("Choose interests") { choosing = true }.buttonStyle(MainButton())
             }
         } else {

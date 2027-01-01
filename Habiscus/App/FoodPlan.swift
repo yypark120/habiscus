@@ -4,11 +4,6 @@ import SwiftUI
 struct FoodPlanForm: View {
     @Environment(Store.self) private var store
 
-    private enum Goal: Hashable { case lose, stay, gain }
-    private var goal: Binding<Goal> {
-        .init(get: { let d = store.settings.food.deficit; return d > 0 ? .lose : d < 0 ? .gain : .stay },
-              set: { g in store.updateSettings { $0.food.deficit = switch g { case .lose: 300; case .stay: 0; case .gain: -300 } } })
-    }
     private var style: Binding<EatingStyle> {
         .init(get: { store.settings.food.style }, set: { s in
             guard let share = s.share else { return }
@@ -22,27 +17,16 @@ struct FoodPlanForm: View {
             Section {
                 ForEach(f.track) { n in if let v = t.amount(n) { LabeledContent(n == .carbs && f.netCarbs ? "Net carbs" : n.label, value: (n.isLimit ? "up to " : n == .fiber ? "at least " : n == .fat ? "about " : "") + "\(v.formatted()) \(n.unit)") } }
                 if f.track.contains(.calories) {
-                    LabeledContent("Estimated burn", value: "\(t.burn.formatted()) cal")
+                    if t.burn != t.calories { LabeledContent("Estimated burn", value: "\(t.burn.formatted()) cal") }
                     if abs(t.poundsPerWeek) >= 0.05 { LabeledContent(t.poundsPerWeek > 0 ? "Expected loss" : "Expected gain", value: "about \(store.settings.bodyUnit.text(abs(t.poundsPerWeek))) a week") }
                 }
                 NavigationLink("Numbers and targets") { NumbersForm() }
             } footer: {
                 if t.holding && t.calories == t.burn && (f.deficit > 0 || f.own(.calories) != nil) { Text("Your weight is already low for your height, so this won't go below what you burn.") }
-                else if t.floored { Text("Held at the calories your body is estimated to use at rest, so this is more than you chose.") }
+                else if t.floored { Text("Raised to your estimated resting burn.") }
             }
             Section("Goal") {
-                Picker("I want to", selection: goal) { Text("Lose weight").tag(Goal.lose); Text("Stay the same").tag(Goal.stay); Text("Gain weight").tag(Goal.gain) }
-                if f.own(.calories) != nil { Text("You set your own calories, so the goal doesn't change them.").font(.subheadline).foregroundStyle(Palette.soft) }
-                else if f.deficit != 0 {
-                    Stepper("\(abs(f.deficit)) cal \(f.deficit > 0 ? "under" : "over") what I burn", value: .init(get: { abs(f.deficit) }, set: { v in store.updateSettings { $0.food.deficit = f.deficit > 0 ? v : -v } }), in: 50...1000, step: 50)
-                }
-                Picker("Activity", selection: store.bind(\.food.activity)) {
-                    Text("Mostly sitting").tag(1.2)
-                    Text("Mostly sitting, light workouts").tag(1.35)
-                    Text("Two workouts, one easy").tag(1.5)
-                    Text("Two hard workouts, lots of walking").tag(1.65)
-                    Text("Physical job or team training").tag(1.8)
-                }
+                FoodGoalFields()
                 NavigationLink("Weight and height") { BodyForm() }
             }
             Section("Diet") {
@@ -64,13 +48,13 @@ struct FoodPlanForm: View {
                     }))
                     .disabled(f.eats == [m])
                 }
-                Stepper(f.snacks == 0 ? "Nothing kept for snacks" : "\(f.snacks) cal kept for snacks", value: store.bind(\.food.snacks), in: 0...1000, step: 50)
-            } header: { Text("Meals I eat") } footer: { Text("The day's calories are split between these.") }
+                Stepper(f.snacks == 0 ? "Snacks: none" : "Snacks: \(f.snacks) cal", value: store.bind(\.food.snacks), in: 0...1000, step: 50)
+            } header: { Text("Meals I eat") }
             Section("Michigan Dining") {
                 Toggle("Suggest plates from the menus", isOn: store.bind(\.food.menus))
                 if f.menus { Picker("Main dining hall", selection: store.bind(\.food.hall)) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } } }
             }
-            Section { HealthNote("These are estimates and general guidelines, not medical advice. Talk to a doctor or dietitian before a big change.") }
+            HealthSection("Estimates, not medical advice. Talk to a doctor or dietitian before a big change.")
         }
         .formPage().navigationTitle("Food plan")
     }
@@ -100,7 +84,7 @@ struct DietsForm: View {
                     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             } footer: {
-                Text("These go by Michigan Dining's own labels, allergen lists and dish names. Habiscus can't check certification or cross-contact, so ask the staff if it matters for your faith or an allergy. For keto or low carb, use Carbs on the last page.")
+                Text("Based on Michigan Dining's labels, allergen lists and dish names. Habiscus can't check certification or cross-contact, so ask the staff if it matters for your faith or an allergy.")
             }
         }
         .formPage().navigationTitle("Diets").navigationBarTitleDisplayMode(.inline)
@@ -123,19 +107,19 @@ struct NumbersForm: View {
             if !store.settings.food.track.isEmpty {
                 Section {
                     ForEach(store.settings.food.track) { n in
-                        LabeledContent("\(n.label) (\(n.unit))") {
-                            TextField(auto.amount(n).map { "\($0) automatic" } ?? "No limit", value: .init(get: { store.settings.food.own(n) }, set: { v in store.updateSettings { $0.food.own[n.rawValue] = v } }), format: .number.grouping(.never))
+                        LabeledContent(n == .calories ? n.label : "\(n.label) (\(n.unit))") {
+                            TextField(auto.amount(n).map { "\($0) (auto)" } ?? "No limit", value: .init(get: { store.settings.food.own(n) }, set: { v in store.updateSettings { $0.food.own[n.rawValue] = v } }), format: .number.grouping(.never))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing).accessibilityLabel("\(n.label) target")
                         }
                     }
                     if !store.settings.food.own.isEmpty { Button("Back to automatic") { store.updateSettings { $0.food.own = [:] } } }
                 } header: { Text("Daily targets") } footer: {
                     let apart = t.sumOfParts - t.calories
-                    Text("Leave one empty to have it worked out." + (abs(apart) > 60 ? " Protein, carbs and fat add up to \(t.sumOfParts) cal, which is \(abs(apart)) \(apart > 0 ? "over" : "under") your calories." : "")
-                         + (t.floored ? " Calories stay at or above \(t.resting), your estimated resting burn." : ""))
+                    Text((abs(apart) > 60 ? "Protein, carbs and fat add up to \(t.sumOfParts) cal, which is \(abs(apart)) \(apart > 0 ? "over" : "under") your calories." : "")
+                         + (t.floored ? "\(abs(apart) > 60 ? " " : "")Calories stay at or above \(t.resting), your estimated resting burn." : ""))
                 }
             }
-            Section { HealthNote("Targets are estimates and general guidelines, not medical advice.") }
+            HealthSection("Estimates, not medical advice.")
         }
         .formPage().navigationTitle("Numbers and targets").navigationBarTitleDisplayMode(.inline)
     }

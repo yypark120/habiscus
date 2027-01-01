@@ -3,7 +3,7 @@
 #include <metal_raytracing>
 using namespace metal; using namespace raytracing;
 
-struct Params { int w, h, kind, asleep, night, spp, seed, backdrop; float tris; float pad; };
+struct Params { int w, h, kind, asleep, night, spp, seed, backdrop; float tris; int layer; }; // layer: 0 whole picture, 1 grass and shadow, 2 creature alone, 3 grass in front of the creature
 struct Hit { float t; float3 p, n, alb; float rough, sss, spec; int what; }; // what: 0 none 1 creature 2 grass 3 ground
 struct Ctx { int kind; bool asleep; float3 eye[2]; };
 
@@ -36,15 +36,22 @@ static float torso(float3 p, int kind, thread int& mat) {
         if (e < d) { d = e; mat = 1; }
         e = smin(cap(p, float3(0,1.42,0), float3(.03,1.60,0), .065, .045), cap(p, float3(.03,1.60,0), float3(.11,1.70,.02), .045, .055), .03);
         if (e < d) { d = e; mat = 2; }
-    } else if (kind == 2) { // flower: face, petals, small green body
+    } else if (kind == 2) { // hibiscus: face, five wide ruffled petals, long stamen, small green body
         d = cone(p - float3(0,.42,0), .20, .11, .46);
-        float3 c = p - float3(.02,1.34,.02); e = ell(c, float3(.40,.39,.33));
+        float3 c = p - float3(.02,1.34,.02); e = ell(c, float3(.36,.35,.32));
         if (e < d) { d = e; mat = 5; }
-        const float N = 12.0; float a = atan2(c.y,c.x), id0 = round(a/(6.2831853/N));
-        for (int k = -1; k <= 1; k++) { float id = id0 + k, r = h1(float3(fmod(id+24.0,N), 3, 7)); float t = id*6.2831853/N + (r-.5)*.20;
-            float2 q = float2(cos(t)*c.x + sin(t)*c.y, -sin(t)*c.x + cos(t)*c.y); float len = .25 + .05*r; float u = q.x - .33;
-            float3 l = float3(q.x - .36 - len*.6, q.y, c.z + .05 - (r-.35)*.45*u*u*2.0 + .5*q.y*q.y);
-            e = ell(l, float3(len, .135, .030)) * .7; if (e < d) { d = e; mat = 1; } }
+        float a = atan2(c.y,c.x) - 1.5708, id0 = round(a/1.2566371);
+        for (int k = -1; k <= 1; k++) { float id = id0 + k, t = id*1.2566371 + 1.5708, v = fmod(id + 10.0, 5.0);
+            float2 q = float2(cos(t)*c.x + sin(t)*c.y, -sin(t)*c.x + cos(t)*c.y); float2 m = q - float2(.50,0); float w = atan2(m.y, m.x);
+            float rim = .350 + .05*cos(w) + .016*sin(w*9 + v*2) + .010*sin(w*15 + v), out = smoothstep(.35,.85,q.x);
+            float z = -.07 - .17*smoothstep(-.12,-.40,c.y)*smoothstep(.45,.10,abs(c.x)) + .15*out - .30*out*out + .26*q.y + .045*out*sin(q.y*15 + v*1.7) - .03*cos(q.y*40)*smoothstep(.06,.0,abs(q.y)) * .3;
+            e = smax(length(m*float2(1,.96)) - rim, abs(c.z - z) - mix(.032, .014, out), .02) * .42; if (e < d) { d = e; mat = 1; } }
+        // The stamen: a long curved column with pollen along it and five tips
+        const float3 st[4] = { float3(.02,1.62,.24), float3(.05,1.76,.44), float3(.11,1.93,.56), float3(.20,2.09,.60) };
+        for (int i = 0; i < 3; i++) { e = cap(p, st[i], st[i+1], .036 - .004*i, .032 - .004*i); if (e < d) { d = smin(d, e, .01); mat = 6; } }
+        for (int i = 0; i < 12; i++) { float u = .28 + .058*i, g = i*2.4; float k = u*3; int j = min(int(k), 2); float3 o = mix(st[j], st[j+1], k - j);
+            e = length(p - o - float3(cos(g)*.072, sin(g)*.040, sin(g)*.060)) - .034; if (e < d) { d = e; mat = 7; } }
+        for (int i = 0; i < 5; i++) { float g = i*1.2566; e = length(p - st[3] - float3(.02 + cos(g)*.055, .035 + sin(g)*.05, .01)) - .027; if (e < d) { d = e; mat = 8; } }
     } else if (kind == 3) { // pear
         float3 q = p; q.x += .06*sin(p.y*2.2); d = ell(q - float3(0,.80,0), float3(.53,.52,.51)); d = smin(d, length(q - float3(.03,1.42,0)) - .25, .55);
         e = min(cap(p, float3(-.02,1.62,0), float3(0,1.80,0), .035, .030), cap(p, float3(0,1.80,0), float3(.06,1.93,.01), .030, .045));
@@ -108,10 +115,12 @@ static void skin(float3 w, thread const Ctx& c, int mat, thread Hit& h) {
     a *= .88 + .24*soft;
     if (mat == 1) { h.rough = .5;
         if (c.kind == 1) { a = srgb(0x5B3419)*(.55+.9*fine); h.sss = 0; h.rough = .7; }
-        else if (c.kind == 2) { float3 q = p - float3(.02,1.34,.02); float r = length(q.xy); a = mix(srgb(0xF79A10), srgb(0xFFD52A), smoothstep(.38,.62,r)) * (.9+.2*vn(float3(atan2(q.y,q.x)*26, r*2, 1))); }
+        else if (c.kind == 2) { float3 q = p - float3(.02,1.34,.02); float r = length(q.xy), t = atan2(q.y,q.x); a = mix(srgb(0xE8305A), srgb(0xFF7C8E), smoothstep(.55,.95,r)); // dark throat, paler rim, fine veins
+            a = mix(srgb(0x6E0A30), a, smoothstep(.38,.62,r + .025*sin(t*25))) * (.84 + .32*vn(float3(t*16, r*2, 1))); h.rough = .42; }
         else { a = mix(srgb(0x2F7D26), srgb(0x79B945), fbm(p*float3(5,2,5))*1.1); if (c.kind == 3) { h.rough = .38; } } }
     if (mat == 2) { a = srgb(0x6A4526)*(.6+.8*fbm(p*float3(14,4,14))); h.sss = 0; h.rough = .8; }
-    if (mat == 5) { a = mix(srgb(0xE98A0C), srgb(0xFFBE2C), soft*.9); a *= .9+.2*vn(p*30); h.rough = .5; }
+    if (mat == 5) { a = mix(srgb(0xD21F52), srgb(0xF4557C), soft*.9); a *= .9+.2*vn(p*30); h.rough = .4; }
+    if (mat == 6) { a = srgb(0xFFC9B8); h.rough = .4; } if (mat == 7) { a = srgb(0xFFCB1E)*(.85+.3*fine); h.rough = .6; } if (mat == 8) { a = srgb(0xC4123E); h.rough = .35; }
     if (mat == 3 || mat == 13) { float3 e = c.eye[mat == 13]; float3 g = normalize(float3(mat == 13 ? .10 : -.10, .05, 1)); float k = dot(normalize(p - e), g); a = mix(float3(.86,.85,.80), float3(.004), smoothstep(.845,.865,k)); h.sss = 0; h.rough = .06; }
     if (mat == 4) { a *= .10; h.sss = 0; }
     h.alb = clamp(a, .002, .92);
@@ -171,7 +180,12 @@ kernel void render(constant Params& P [[buffer(0)]], device float4* acc [[buffer
             r = ray(o, normalize(f + float3(1,0,0)*(uv.x*2-1)*hf + u*(1-uv.y*2)*hf), .01, 400); }
         float3 L = 0, T = 1; float alpha = 1; bool stop = false;
         for (int b = 0; b < 5 && !stop; b++) {
-            Hit h = trace(r, as, vb, cb, c, tris, ground);
+            Hit h;
+            if (b == 0 && P.layer) { Ctx none = c; none.kind = -1; // the camera skips the other layers; light still meets everything
+                h = trace(r, as, vb, cb, P.layer == 2 ? c : none, P.layer != 2 && tris, ground);
+                if (P.layer == 2 && h.what != 1) { alpha = 0; break; }
+                if (P.layer == 3) { bool front = h.what == 2 && h.p.z > .12; if (front) { Hit k = trace(r, as, vb, cb, c, false, false); front = k.what != 1 || k.t > h.t; } if (!front) { alpha = 0; break; } }
+            } else h = trace(r, as, vb, cb, c, tris, ground);
             if (h.what == 0) { if (b == 0) { if (P.backdrop) L = distance_view(uv, n); else alpha = 0; } else L += T*sky(r.direction, n); break; }
             float3 sd = normalize(sun + ball(s)*.05);
             if (b == 0 && h.what == 3) { // only its shadow is kept

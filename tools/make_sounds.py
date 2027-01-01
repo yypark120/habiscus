@@ -1,6 +1,7 @@
-"""Synthesizes Habiscus's sounds from scratch. Run: python3 tools/make_sounds.py"""
-import math, random, struct, wave, os
-R = 44100
+"""Synthesizes Habiscus's sounds from scratch, as 48 kHz, 24-bit files. Run: python3 tools/make_sounds.py"""
+import math, random, wave, os
+from multiprocessing import Pool
+R = 48000
 OUT = os.path.join(os.path.dirname(__file__), "..", "Habiscus", "Sounds")
 random.seed(7)
 
@@ -25,74 +26,143 @@ def rustle(b, t, d, amp=0.15):
         x = (i - s) / (d * R)
         lp += 0.35 * (random.uniform(-1, 1) - lp); lp2 += 0.05 * (lp - lp2)
         b[i] += amp * math.sin(math.pi * x) ** 2 * (0.6 + 0.4 * math.sin(40 * x)) * (lp - lp2)
-def save(name, b):
-    n = int(0.02 * R)
-    for i in range(n): b[-1 - i] *= i / n
-    peak = max(abs(x) for x in b); g = 0.6 / peak
+def room(b, wet, tail=0.28):
+    """A little air around the sound, so it doesn't seem to come from nowhere: a few echoes that die away and lose their edge."""
+    n = len(b) + int(tail * R); dry = b + [0.0] * (n - len(b)); out = dry[:]
+    for ms, g in ((31.1, .62), (37.3, .58), (41.9, .55), (47.7, .51)):
+        d, lp = int(ms * R / 1000), 0.0; line = [0.0] * d
+        for i in range(n):
+            y = line[i % d]; lp += .42 * (y - lp); line[i % d] = dry[i] + g * lp; out[i] += wet * .5 * y
+    for ms, g in ((5.3, .5), (9.7, .38), (16.1, .27)):
+        d = int(ms * R / 1000)
+        for i in range(d, n): out[i] += wet * g * dry[i - d]
+    return out
+def loudness(b):
+    """The loudest 60 ms, leaving out the low notes a phone speaker can't play."""
+    k, lp, e = 1 - math.exp(-2 * math.pi * 350 / R), 0.0, []
+    for x in b: lp += k * (x - lp); e.append((x - lp) ** 2)
+    n = min(int(.06 * R), len(e)); t = sum(e[:n]); top = t
+    for i in range(n, len(e)): t += e[i] - e[i - n]; top = max(top, t)
+    return math.sqrt(top / n)
+def write(name, b, gain, bits=24):
+    n = int(0.03 * R)
+    for i in range(n): b[-1 - i] *= .5 - .5 * math.cos(math.pi * i / n)
+    top = 2 ** (bits - 1) - 1
     with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(R)
-        w.writeframes(b"".join(struct.pack("<h", int(x * g * 32767)) for x in b))
+        w.setnchannels(1); w.setsampwidth(bits // 8); w.setframerate(R)
+        # A hair of noise before rounding keeps the quiet tail smooth.
+        w.writeframes(b"".join(int(round(x * gain * top + random.random() - random.random())).to_bytes(bits // 8, "little", signed=True) for x in b))
+def save(name, b, wet=0.1, bits=24):
+    b = room(b, wet, .05 if name == "tap" else .28)
+    write(name, b, 0.6 / max(abs(x) for x in b), bits)
 
-b = buf(0.25); mallet(b, 0, 784, 0.5, 22); save("tap", b)
-b = buf(0.5); drop(b, 0, 420, 980); drop(b, 0.11, 520, 1250, 0.35, 0.09); save("drop", b)
-b = buf(0.9); rustle(b, 0, 0.28); mallet(b, 0.08, 587.3, 0.4, 7); mallet(b, 0.19, 880, 0.45, 6); save("wake", b)
-b = buf(0.5); rustle(b, 0, 0.45, 0.3); save("rustle", b)
-b = buf(2.4)
-for i, f in enumerate([523.25, 659.25, 783.99, 987.77, 1174.66]): mallet(b, 0.13 * i, f, 0.4, 3.2)
-mallet(b, 0.78, 1046.5, 0.4, 2.2); mallet(b, 0.78, 523.25, 0.35, 2.2); save("bloom", b)
-b = buf(1.3); mallet(b, 0, 659.25, 0.45, 5); mallet(b, 0.16, 987.77, 0.4, 4); drop(b, 0.34, 700, 1300, 0.12, 0.07); save("nudge", b)
+def app_sounds():
+    b = buf(0.25); mallet(b, 0, 784, 0.5, 22); save("tap", b)
+    b = buf(0.5); drop(b, 0, 420, 980); drop(b, 0.11, 520, 1250, 0.35, 0.09); save("drop", b)
+    b = buf(0.9); rustle(b, 0, 0.28); mallet(b, 0.08, 587.3, 0.4, 7); mallet(b, 0.19, 880, 0.45, 6); save("wake", b)
+    b = buf(0.5); rustle(b, 0, 0.45, 0.3); save("rustle", b)
+    b = buf(2.4)
+    for i, f in enumerate([523.25, 659.25, 783.99, 987.77, 1174.66]): mallet(b, 0.13 * i, f, 0.4, 3.2)
+    mallet(b, 0.78, 1046.5, 0.4, 2.2); mallet(b, 0.78, 523.25, 0.35, 2.2); save("bloom", b)
+    b = buf(1.3); mallet(b, 0, 659.25, 0.45, 5); mallet(b, 0.16, 987.77, 0.4, 4); drop(b, 0.34, 700, 1300, 0.12, 0.07); save("nudge", b, bits=16) # iOS plays this one for reminders
 
-# Creature voices. Each one is a small throat: harmonics of a gliding pitch, shaped by two mouth resonances.
-V = 22050
-def voice(name, notes, mouth, tilt=1.2, rough=0.0, breath=0.0, trill=(0, 0), knock=0.0):
-    """notes: (start, length, [pitch points in Hz], loudness). mouth: two resonances in Hz. rough: growl. trill: (Hz, depth)."""
-    b = [0.0] * int(V * (max(t + d for t, d, _, _ in notes) + 0.05))
-    for t, d, pitch, loud in notes:
-        ph, lp, s = 0.0, 0.0, int(t * V)
-        for i in range(int(d * V)):
-            x = i / V; u = x / d
-            k = u * (len(pitch) - 1); j = min(int(k), len(pitch) - 2); m = k - j; m = m * m * (3 - 2 * m)
-            f = (pitch[j] * (1 - m) + pitch[j + 1] * m) * (1 + trill[1] * math.sin(2 * math.pi * trill[0] * x))
-            ph += 2 * math.pi * f / V
-            open_ = 0.8 + 0.35 * math.sin(math.pi * u)   # the mouth opens and closes
-            y, h = 0.0, 1
-            while h * f < 5000 and h <= 24:
-                near = sum(math.exp(-((h * f - r * open_) / (0.28 * r + 90)) ** 2) for r in mouth)
-                y += (0.12 + near) / h ** tilt * math.sin(h * ph); h += 1
-            lp += 0.4 * (random.uniform(-1, 1) - lp)
-            y = y * (1 - rough * (0.5 + 0.5 * math.sin(2 * math.pi * 31 * x + 2 * math.sin(2 * math.pi * 7 * x)))) + breath * lp
-            b[s + i] += loud * min(1, x / 0.012) * min(1, (d - x) / (0.35 * d)) * y
-        for i in range(int(0.03 * V)) if knock else ():
-            b[s + i] += knock * math.exp(-i / V * 160) * math.sin(2 * math.pi * 620 * i / V)
-    peak = max(abs(x) for x in b)
-    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(V)
-        w.writeframes(b"".join(struct.pack("<h", int(x / peak * 0.6 * 32767)) for x in b))
+# Creature voices. Each one sounds like what it's made of, so you can tell them apart with your eyes shut.
+def blank(sec): return [0.0] * int(R * (sec + 0.03))
+def smooth(u): u = min(max(u, 0), 1); return u * u * (3 - 2 * u)
+def glide(points, u):
+    k = min(max(u, 0), 1) * (len(points) - 1); j = min(int(k), len(points) - 2); m = smooth(k - j)
+    return points[j] * (1 - m) + points[j + 1] * m
+class Band:
+    """Lets through the part of a noise around one pitch."""
+    def __init__(s): s.lo = s.bd = 0.0
+    def __call__(s, x, f, q):
+        g = math.tan(math.pi * min(f, R * .45) / R); k = 1 / q; h = (x - (k + g) * s.bd - s.lo) / (1 + k * g + g * g)
+        v = g * h + s.bd; s.bd = g * h + v; y = g * v + s.lo; s.lo = g * v + y
+        return v * k
 
-def cast(kind, hello, ask, giggle, yelp, sleepy, **throat):
-    for line, notes in dict(hello=hello, ask=ask, giggle=giggle, yelp=yelp, sleepy=sleepy).items(): voice(f"{kind}-{line}", notes, **throat)
+def bubble(b, t, f, rise=1.9, d=0.09, amp=1.0):
+    """Dewey, a water drop: a bubble that rises and pops, with a wet plink on top."""
+    ph, s, drip = 0.0, int(t * R), Band()
+    for i in range(int(d * R)):
+        u = i / (d * R); ph += 2 * math.pi * f * (1 + (rise - 1) * u * u) / R
+        wet = drip(random.uniform(-1, 1), f * 4.2 * (1 + .5 * u), 14)
+        b[s + i] += amp * smooth(i / 140) * smooth((1 - u) / .5) * (math.sin(ph) + .16 * math.sin(2 * ph) + .05 * math.sin(3 * ph) + 1.1 * wet * math.exp(-9 * u))
+def knock(b, t, f, amp=1.0, ring=30):
+    """Oakley, an acorn: a tap on a hollow shell. Uneven wooden notes, the high ones gone first."""
+    s, skin = int(t * R), Band(); ps = [random.uniform(0, .6) for _ in range(5)]
+    for i in range(min(int(.3 * R), len(b) - s)):
+        x = i / R; y = sum(a * math.exp(-ring * k * x) * math.sin(2 * math.pi * f * m * x * (1 + .01 * math.exp(-60 * x)) + p)
+            for (m, a, k), p in zip(((1, 1, 1), (1.52, .28, 1.5), (2.71, .42, 2.1), (4.3, .2, 3.2), (6.9, .09, 5)), ps))
+        b[s + i] += amp * smooth(i / 40) * (y + 1.6 * math.exp(-260 * x) * skin(random.uniform(-1, 1), 1900, 1.2))
+def whistle(b, t, d, points, amp=1.0, warble=(0, 0)):
+    """Hibby, a hibiscus: the hummingbird that visits it. A clear high whistle with a breath of air in it."""
+    ph, s, air = 0.0, int(t * R), Band()
+    for i in range(int(d * R)):
+        u = i / (d * R); f = glide(points, u) * (1 + warble[1] * math.sin(2 * math.pi * warble[0] * i / R)); ph += 2 * math.pi * f / R
+        b[s + i] += amp * math.sin(math.pi * u) ** .8 * (math.sin(ph) + .1 * math.sin(2 * ph) + .035 * math.sin(3 * ph) + .22 * air(random.uniform(-1, 1), f, 7))
+def mwop(b, t, d, notes, mouth, amp=1.0, wob=0):
+    """Perry, a plump pear: a soft, round voice. The lips open and shut around a low hum."""
+    ph, s = 0.0, int(t * R)
+    for i in range(int(d * R)):
+        x = i / R; u = x / d; f0 = glide(notes, u) * (1 + .03 * wob * math.sin(2 * math.pi * 6.5 * x)); ph += 2 * math.pi * f0 / R
+        o = glide(mouth, u); f1, f2 = 290 + 480 * o, 680 + 620 * o; y = 0.0 # o is how wide the mouth is
+        for h in range(1, 17):
+            q = h * f0
+            if q > 4200: break
+            y += h ** -.75 * (1 / (1 + ((q - f1) / 110) ** 2) + (.15 + .45 * o) / (1 + ((q - f2) / 130) ** 2) + .05 * o / (1 + ((q - 2500) / 300) ** 2)) * math.sin(h * ph)
+        b[s + i] += amp * smooth(u / .12) * smooth((1 - u) / .35) * (.35 + .65 * o) * y
+def grind(b, t, d, points, amp=1.0, grains=75):
+    """Rocky, a rock: stone dragged over stone. Small cracks and grit over a deep growl."""
+    s, n = int(t * R), int(d * R); ph = jig = 0.0; grit, body = Band(), Band()
+    for i in range(n):
+        u = i / n; jig += .002 * (random.uniform(-1, 1) - jig); f = glide(points, u) * (1 + 1.6 * jig); ph += 2 * math.pi * f / R
+        e = math.sin(math.pi * u) ** .5; rough = .5 + .5 * math.sin(ph / 4) * math.sin(2 * math.pi * 17 * i / R)
+        growl = sum(h ** -.55 * math.sin(h * ph + h * h) for h in range(1, 10))
+        x = random.uniform(-1, 1)
+        b[s + i] += amp * e * (.26 * growl * (.55 + .45 * rough) + rough * (.8 * grit(x, 1250, 1.3) + .7 * body(x, 430, 2)))
+    for _ in range(int(d * grains * 2)):
+        u = random.random(); p = s + int(u * n); f = random.uniform(420, 1500); a = amp * random.uniform(.15, .8) * math.sin(math.pi * u) ** .5
+        for i in range(min(int(.03 * R), len(b) - p)):
+            x = i / R; b[p + i] += a * smooth(i / 20) * math.exp(-190 * x) * (math.sin(2 * math.pi * f * x) + .5 * math.exp(-150 * x) * math.sin(2 * math.pi * f * 2.37 * x))
+def squeak(b, t, d, points, amp=1.0, grip=1.0):
+    """Aubrey, an eggplant: a thumb rubbed over waxy skin. It catches and slips many times a second as it slides."""
+    ph, jig, s, rub = 0.0, 0.0, int(t * R), Band()
+    for i in range(int(d * R)):
+        u = i / (d * R); jig += .01 * (random.uniform(-1, 1) - jig)
+        f = glide(points, u) * (1 + .25 * jig); ph += 2 * math.pi * f / R
+        y = sum(a * math.sin(h * ph) for h, a in ((1, 1), (2, .42), (3, .3), (4, .12), (5, .08)))
+        slip = 1 - .38 * grip * (.5 + .5 * math.sin(2 * math.pi * (46 + 24 * u) * i / R)) ** 2
+        b[s + i] += amp * smooth(u / .1) * smooth((1 - u) / .3) * slip * (.7 * y + .5 * rub(random.uniform(-1, 1), f * 2.6, 1.6))
 
-# Dewey: watery bloops that slide upward.
-cast("water", [(0, .13, [380, 820], 1), (.15, .16, [460, 1020], .9)], [(0, .26, [420, 380, 900], 1)],
-     [(0, .08, [520, 900], 1), (.1, .08, [600, 1050], .9), (.2, .11, [700, 1250], .8)], [(0, .2, [500, 1500, 1200], 1)],
-     [(0, .5, [330, 420, 290], .8)], mouth=(700, 1500), tilt=2.4)
-# Oakley: short wooden grunts.
-cast("main", [(0, .12, [210, 180], 1), (.16, .17, [240, 175], 1)], [(0, .25, [180, 190, 290], 1)],
-     [(0, .08, [230, 200], 1), (.11, .08, [240, 205], .9), (.22, .12, [255, 190], .9)], [(0, .2, [220, 380, 300], 1)],
-     [(0, .55, [170, 190, 140], .8)], mouth=(520, 1100), tilt=.9, rough=.35, breath=.05, knock=.9)
-# Sunny: bright bird chirps.
-cast("outdoor", [(0, .09, [1500, 2300], 1), (.12, .13, [1900, 2600, 2100], .9)], [(0, .22, [1500, 1450, 2500], 1)],
-     [(.075 * i, .055, [1800 + 130 * i, 2400 + 130 * i], 1 - .1 * i) for i in range(5)], [(0, .2, [1700, 3000, 2500], 1)],
-     [(0, .5, [1250, 1450, 1050], .7)], mouth=(1900, 2900), tilt=2.2, trill=(28, .03))
-# Perry: round, nasal hums.
-cast("diet", [(0, .15, [330, 400], 1), (.17, .22, [440, 350], 1)], [(0, .32, [340, 320, 520], 1)],
-     [(0, .1, [420, 360], 1), (.13, .1, [450, 380], 1), (.26, .15, [480, 350], .9)], [(0, .22, [380, 680, 560], 1)],
-     [(0, .6, [290, 330, 240], .8)], mouth=(420, 950), tilt=1.5, trill=(6, .015))
-# Rocky: gravelly rumbles. Most of it sits above 200 Hz so a phone speaker can play it.
-cast("reading", [(0, .3, [125, 110, 95], 1)], [(0, .36, [100, 105, 155], 1)],
-     [(0, .11, [130, 110], 1), (.14, .11, [135, 110], .95), (.28, .16, [140, 100], .9)], [(0, .24, [120, 200, 150], 1)],
-     [(0, .7, [95, 105, 80], .8)], mouth=(380, 800), tilt=.7, rough=.75, breath=.12)
-# Aubrey: thin, rubbery squeaks.
-cast("photo", [(0, .1, [850, 1250], 1), (.13, .14, [1300, 950], .9)], [(0, .25, [900, 820, 1500], 1)],
-     [(0, .07, [1100, 1350], 1), (.09, .07, [1000, 1250], .95), (.18, .1, [1150, 1500], .9)], [(0, .22, [1000, 1900, 1650], 1)],
-     [(0, .5, [760, 900, 640], .7)], mouth=(1150, 2300), tilt=1.1, breath=.06, trill=(11, .02))
+CAST = {}
+def cast(kind, make, wet, **lines):
+    """Each line is (length, [arguments for one sound after another])."""
+    for line, (sec, parts) in lines.items(): CAST[f"{kind}-{line}"] = (make, wet, sec, parts)
+def perform(name):
+    make, wet, sec, parts = CAST[name]; random.seed(name); b = blank(sec)
+    for p in parts: make(b, *p)
+    b = room(b, wet)
+    write(name, b, min(0.2 / loudness(b), 0.8 / max(abs(x) for x in b))) # all equally loud, and never clipped
+
+cast("water", bubble, .16, hello=(.34, [(0, 420), (.10, 560), (.19, 760, 2.1, .12)]), ask=(.42, [(0, 360, 1.3, .12, .8), (.2, 480, 3.0, .2)]),
+     giggle=(.5, [(.055 * i, f, 1.8, .06, .9) for i, f in enumerate([520, 800, 600, 940, 700, 1080, 820])]),
+     yelp=(.34, [(0, 500, 4.0, .26), (.27, 1500, 1.5, .05, .5)]), sleepy=(.9, [(0, 300, 1.35, .2, .8), (.45, 260, 1.3, .24, .6)]))
+cast("main", knock, .12, hello=(.36, [(0, 430), (.13, 560)]), ask=(.55, [(0, 400, .8), (.11, 400, .8), (.30, 690, 1)]),
+     giggle=(.6, [(.07 * i, f, .9) for i, f in enumerate([470, 520, 470, 590, 520, 660])]),
+     yelp=(.3, [(0, 820, 1, 24), (.045, 700, .8, 24)]), sleepy=(.9, [(0, 330, .8, 20), (.5, 290, .6, 18)]))
+cast("outdoor", whistle, .2, hello=(.36, [(0, .1, [2300, 3300]), (.14, .2, [3500, 2500, 3100])]), ask=(.4, [(0, .09, [2500, 2400], .8), (.14, .24, [2400, 2600, 4000])]),
+     giggle=(.56, [(.06 * i, .05, [2700 + 110 * i, 3500 + 110 * i], 1 - .06 * i) for i in range(9)]),
+     yelp=(.34, [(0, .32, [2400, 4300, 3500], 1, (34, .05))]), sleepy=(.8, [(0, .32, [2300, 2000], .8), (.42, .34, [2100, 1700], .6)]))
+cast("diet", mwop, .1, hello=(.4, [(0, .36, [185, 250, 215], [0, 1, .15])]), ask=(.52, [(0, .18, [200, 190], [.1, .6, .1], .8), (.22, .28, [195, 210, 310], [.1, .5, 1])]),
+     giggle=(.66, [(.13 * i, .12, [f, f * .88], [.1, 1, .2], 1 - .07 * i) for i, f in enumerate([250, 275, 262, 290, 245])]),
+     yelp=(.42, [(0, .4, [230, 420, 350], [.2, 1, .7], 1, 1)]), sleepy=(1.05, [(0, 1, [165, 185, 130], [0, .75, 0], .8, .5)]))
+cast("reading", grind, .1, hello=(.42, [(0, .38, [115, 90])]), ask=(.56, [(0, .2, [95, 100], .8), (.26, .28, [100, 165])]),
+     giggle=(.62, [(0, .13, [125, 105]), (.18, .13, [135, 110]), (.36, .2, [145, 100])]),
+     yelp=(.32, [(0, .28, [130, 230, 160], 1, 130)]), sleepy=(1.1, [(0, 1.05, [85, 95, 70], .8, 34)]))
+cast("photo", squeak, .14, hello=(.36, [(0, .13, [640, 900]), (.17, .17, [940, 680])]), ask=(.42, [(0, .38, [620, 580, 1120])]),
+     giggle=(.54, [(0, .09, [740, 930]), (.11, .08, [920, 760], .8), (.21, .09, [790, 990]), (.32, .08, [980, 810], .8), (.42, .1, [840, 1100])]),
+     yelp=(.36, [(0, .34, [720, 1450, 1250], 1, .6)]), sleepy=(1, [(0, .42, [560, 630], .7), (.5, .46, [610, 440], .55)]))
+
+if __name__ == "__main__":
+    with Pool(4) as pool:
+        a = pool.apply_async(app_sounds); pool.map(perform, CAST, 1); a.get()

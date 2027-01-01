@@ -54,7 +54,7 @@ private struct CritterSpot: View {
     @State private var hops = 0
 
     var body: some View {
-        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, then: onTap)
+        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place, then: onTap)
         .animation(.spring(duration: 0.55, bounce: 0.45), value: awake)
         // A full day sets them all hopping, one after another.
         .onChange(of: store.blooms) { Task { try? await Task.sleep(for: .milliseconds(450 + place * 110)); hops += 1 } }

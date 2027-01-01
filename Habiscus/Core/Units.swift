@@ -24,7 +24,7 @@ enum WaterUnit: String, Codable, CaseIterable, Identifiable {
     func sip(_ oz: Int, bottle: Int) -> String {
         guard self == .bottles else { return text(oz, bottle: bottle) }
         let parts: [(Int, String)] = [(4, "¼"), (3, "⅓"), (2, "½")]
-        if let p = parts.first(where: { oz * $0.0 == bottle }) { return "\(p.1) bottle" }
+        if let p = parts.first(where: { oz == Int((Double(bottle) / Double($0.0)).rounded()) }) { return "\(p.1) bottle" }
         return text(oz, bottle: bottle)
     }
     func number(_ oz: Int, bottle: Int) -> String {

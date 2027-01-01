@@ -28,12 +28,15 @@ struct JourneyView: View {
                 HillHeader(title: "Journey", cast: cast)
                 VStack(spacing: 16) {
                     Picker("View", selection: $router.journey) { ForEach(pages, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
-                    switch router.journey {
-                    case .days: DaysPage()
-                    case .lapse: TimelapsePage()
-                    case .weight: WeightPage()
-                    case .books: BooksPage()
+                    ZStack(alignment: .top) {
+                        switch router.journey {
+                        case .days: VStack(spacing: 16) { DaysPage() }.transition(.opacity)
+                        case .lapse: VStack(spacing: 16) { TimelapsePage() }.transition(.opacity)
+                        case .weight: VStack(spacing: 16) { WeightPage() }.transition(.opacity)
+                        case .books: VStack(spacing: 16) { BooksPage() }.transition(.opacity)
+                        }
                     }
+                    .animation(.smooth(duration: 0.3), value: router.journey)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -77,7 +80,7 @@ private struct DaysPage: View {
                     Group {
                         switch spots[i] {
                         case 1: Critter(kind: TaskKind.allCases[i % 6], awake: true).scaleEffect(1.5)
-                        case 0: Critter(kind: TaskKind.allCases[i % 6], awake: false).scaleEffect(1.5).opacity(0.45)
+                        case 0: Critter(kind: TaskKind.allCases[i % 6], awake: false).compositingGroup().scaleEffect(1.5).opacity(0.45)
                         case 2: Image(systemName: "circle.dotted.circle").foregroundStyle(Palette.sun)
                         default: Circle().fill(Palette.well).frame(width: 10)
                         }
@@ -171,7 +174,7 @@ private struct WeightPage: View {
         if let last = points.last {
             let u = store.settings.bodyUnit, goal = store.settings.goalWeight
             let change = last.avg - store.settings.startWeight
-            Card(title: "Weekly average") {
+            Card(title: "7-day average") {
                 HStack(alignment: .firstTextBaseline) {
                     Text(u.text(last.avg)).font(.title.bold())
                     Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(u.text(abs(change))) since you started").font(.subheadline).foregroundStyle(Palette.soft)
@@ -187,8 +190,7 @@ private struct WeightPage: View {
                 .chartYScale(domain: .automatic(includesZero: false))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge) // date labels run into each other above this
                 .frame(height: 260)
-                Text("Dots are single weigh-ins. The line averages the last seven days.").font(.footnote).foregroundStyle(Palette.soft)
-                HealthNote("Weight moves from day to day for many reasons. This chart is not medical advice.")
+                HealthNote("Weight varies from day to day. Not medical advice.")
             }
         } else {
             Nobody(title: "No weigh-ins yet", kind: .main, text: "Your trend shows up here after the first one.")

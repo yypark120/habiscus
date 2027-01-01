@@ -34,8 +34,8 @@ struct HabitsCard: View {
     var body: some View {
         let log = store.log(key), due = log.dueHabits
         Card(title: "Habits", done: !due.isEmpty && due.allSatisfy { log.isDone($0) }) {
-            if due.isEmpty {
-                Text(log.goals.habits.isEmpty ? "Add anything you'd like to keep up, like skincare or a study block." : "Nothing due today.").font(.subheadline).foregroundStyle(Palette.soft)
+            if due.isEmpty, !log.goals.habits.isEmpty {
+                Text("Nothing due today.").font(.subheadline).foregroundStyle(Palette.soft)
             }
             ForEach(due) { h in HabitRow(habit: h, key: key) }
             if key == store.today {
@@ -295,7 +295,7 @@ struct HabitEditor: View {
             case .minutes: Stepper("Goal: \(h.goal) min", value: $h.target, in: 1...240, step: h.target < 5 ? 1 : 5)
             case .steps: TextField("Cleanser\nMoisturizer", text: $steps, axis: .vertical).lineLimit(3...15)
             }
-        } header: { Text("Type") }
+        }
         .onChange(of: h.kind) { _, k in h.target = k == .minutes ? 10 : 1 }
     }
 
@@ -330,7 +330,7 @@ struct HabitEditor: View {
                 if h.times.count < 6 { Button("Add a time") { h.times.append(min((h.times.max() ?? 720) + 60, 1439)) } }
                 TextField("Message (optional)", text: $h.message)
             }
-        } header: { Text("Notifications") }
+        }
     }
 }
 

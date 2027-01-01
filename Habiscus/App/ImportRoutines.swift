@@ -30,7 +30,7 @@ struct ImportRoutines: View {
                     }
                     if let before { Button("Undo tidy up", systemImage: "arrow.uturn.backward") { text = before; self.before = nil } }
                     if !text.isEmpty { Button("Clear", role: .destructive) { text = ""; before = nil; note = nil } }
-                } header: { Text("Your plan") } footer: { Text("Put each workout's name on its own line above its exercises. Habiscus doesn't check whether a plan is safe for you.") }
+                } header: { Text("Your plan") } footer: { Text("Habiscus doesn't check whether a plan is safe for you.") }
 
                 ForEach(Array(found.routines.enumerated()), id: \.offset) { _, r in
                     Section {

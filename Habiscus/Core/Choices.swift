@@ -87,11 +87,11 @@ enum EatingStyle: String, Codable, CaseIterable, Identifiable {
     }
     var label: String {
         switch self {
-        case .highCarb: "High carb, 55%"
-        case .balanced: "Balanced, 45%"
-        case .lower: "Lower carb, 35%"
-        case .low: "Low carb, 25%"
-        case .keto: "Keto, 5% net"
+        case .highCarb: "High carb"
+        case .balanced: "Balanced"
+        case .lower: "Lower carb"
+        case .low: "Low carb"
+        case .keto: "Keto"
         case .own: "My own"
         }
     }
@@ -164,7 +164,7 @@ enum TodayCard: String, Codable, CaseIterable, Identifiable {
 enum Look: String, Codable, CaseIterable, Identifiable {
     case sun, phone, light, dark
     var id: String { rawValue }
-    var label: String { switch self { case .sun: "By the sun"; case .phone: "Same as iPhone"; case .light: "Always light"; case .dark: "Always dark" } }
+    var label: String { switch self { case .sun: "Time of day"; case .phone: "iPhone setting"; case .light: "Light"; case .dark: "Dark" } }
 }
 
 /// What the outdoor workout starts as. Swapping still offers the others.

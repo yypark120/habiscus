@@ -62,14 +62,18 @@ enum Feedback {
             lines[name]?.play()
         }
         guard haptics else { return }
-        let feel = feel(kind), soft: CGFloat = line == .sleepy ? 0.5 : 1
-        switch line {
-        case .hello: pulses([(feel, 0.7 * soft, 0), (feel, 0.9, 0.15)])
-        case .ask, .sleepy: pulses([(feel, 0.7 * soft, 0)])
-        case .giggle: pulses([(feel, 0.6, 0), (feel, 0.7, 0.11), (feel, 0.8, 0.22)])
-        case .yelp: pulses([(feel, 1, 0)])
-        }
+        // The taps land with the sounds, so they use the same beats as tools/make_sounds.py.
+        let feel = feel(kind), soft: CGFloat = line == .sleepy ? 0.45 : 0.85
+        pulses((beats[kind]?[line] ?? [0]).map { (feel, soft, $0) })
     }
+    private static let beats: [TaskKind: [Line: [Double]]] = [
+        .water: [.hello: [0, 0.10, 0.19], .ask: [0, 0.2], .giggle: [0, 0.11, 0.22, 0.33], .yelp: [0, 0.27], .sleepy: [0, 0.45]],
+        .main: [.hello: [0, 0.13], .ask: [0, 0.11, 0.30], .giggle: [0, 0.07, 0.14, 0.21, 0.28, 0.35], .yelp: [0, 0.045], .sleepy: [0, 0.5]],
+        .outdoor: [.hello: [0.05, 0.2], .ask: [0.04, 0.3], .giggle: [0, 0.12, 0.24, 0.36, 0.48], .yelp: [0.1, 0.16, 0.22], .sleepy: [0.1, 0.55]],
+        .diet: [.hello: [0.12], .ask: [0.06, 0.38], .giggle: [0.04, 0.17, 0.30, 0.43, 0.56], .yelp: [0.12], .sleepy: [0.4]],
+        .reading: [.hello: [0.05, 0.12, 0.19, 0.26], .ask: [0.06, 0.13, 0.32, 0.4, 0.48], .giggle: [0.06, 0.24, 0.45], .yelp: [0.04, 0.1, 0.16], .sleepy: [0.15, 0.4, 0.65, 0.9]],
+        .photo: [.hello: [0.05, 0.24], .ask: [0.3], .giggle: [0.03, 0.14, 0.24, 0.35, 0.46], .yelp: [0.1], .sleepy: [0.15, 0.7]],
+    ]
 
     /// Back on the ground after being carried.
     static func land(_ kind: TaskKind) {

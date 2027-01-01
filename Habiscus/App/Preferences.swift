@@ -14,9 +14,9 @@ struct BodyForm: View {
             } footer: {
                 if let g = store.settings.goalWeight, g * 703 / (store.settings.heightIn * store.settings.heightIn) < 18.5 {
                     Text("This is under a BMI of 18.5, which counts as underweight for most adults. Talk to a doctor before aiming for it.")
-                } else if store.settings.goalWeight != nil { Text("Drawn as a line on your weight chart. It doesn't change your calories.") }
+                } else if store.settings.goalWeight != nil { Text("Doesn't change your calories.") }
             }
-            Section { HealthNote("Calorie and protein targets are estimates from these numbers, not medical advice.") }
+            HealthSection("Calorie and protein targets are estimates, not medical advice.")
         }
         .formPage().navigationTitle("Weight and height").fittingTitle()
     }
@@ -61,12 +61,12 @@ struct TodayCardsForm: View {
                     HStack {
                         Text(c.label)
                         Spacer()
-                        if fixed { Text("In a full day").font(.subheadline).foregroundStyle(Palette.soft) }
+                        if fixed { Text("Needed").font(.subheadline).foregroundStyle(Palette.soft) }
                         else { Button("Hide") { Feedback.play(.rustle); withAnimation { store.updateSettings { $0.cards.removeAll { $0 == c } } } }.buttonStyle(.borderless) }
                     }
                 }
                 .onMove { from, to in store.updateSettings { var c = $0.shownCards; c.move(fromOffsets: from, toOffset: to); $0.cards = c } }
-            } header: { Text("On Today") } footer: { Text("Drag to reorder. To hide a card that a full day needs, turn its task off in Daily goals first.") }
+            } footer: { Text("To hide a needed card, turn its task off in Daily goals.") }
             if !hidden.isEmpty {
                 Section("Hidden") {
                     ForEach(hidden) { c in
@@ -92,8 +92,8 @@ struct MoodForm: View {
                         TextField(m.label, text: .init(get: { store.settings.moodNames[m.rawValue] ?? "" }, set: { v in store.updateSettings { $0.moodNames[m.rawValue] = v.isEmpty ? nil : String(v.prefix(14)) } }), placeholder: Palette.ink).accessibilityLabel("Word for \(m.label)")
                     }
                 }
-            } footer: { Text("Use your own words. They also show on the mood reminder.") }
-            Section { HealthNote("The mood check-in is a diary, not a screening.") }
+            } footer: { Text("Also used in the mood reminder.") }
+            HealthSection("The mood check-in is a diary, not a screening.")
         }
         .formPage().navigationTitle("Mood words")
     }
@@ -142,10 +142,10 @@ struct ReminderForm: View {
                 }
             } footer: { if r.on && r.times.count > 1 { Text("Swipe a time to remove it.") } }
             if r.on {
-                Section("Days") {
+                Section {
                     WeekdayPicker(days: .init(get: { r.days ?? Array(1...7) }, set: { d in if !d.isEmpty { store.updateSettings { $0.reminders[i].days = d.count == 7 ? nil : d } } }))
                 }
-                Section { TextField("The usual message", text: .init(get: { r.message ?? "" }, set: { v in store.updateSettings { $0.reminders[i].message = v.isEmpty ? nil : v } }), axis: .vertical) } header: { Text("Message") }
+                Section { TextField("Default message", text: .init(get: { r.message ?? "" }, set: { v in store.updateSettings { $0.reminders[i].message = v.isEmpty ? nil : v } }), axis: .vertical) } header: { Text("Message") }
             }
         }
         .formPage().navigationTitle(Reminder.label(r.kind)).navigationBarTitleDisplayMode(.inline)

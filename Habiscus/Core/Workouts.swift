@@ -91,7 +91,7 @@ enum WorkoutPicker {
         var out: [PlannedExercise] = []
         if before > 0 { out.append(.init(name: easy, detail: "\(before) min", cue: "Warm up first.")) }
         out.append(.init(name: kind == .ride ? "Ride" : "Run", detail: "\(active) min", cue: kind == .ride ? "A steady pace you can hold." : "Walking breaks are fine. Run 4 minutes, walk 1, and stretch the runs as it gets easier."))
-        if after > 0 { out.append(.init(name: kind == .ride ? "Ride home" : "Walk home", detail: "\(after) min", cue: "Brings you to \(goal) minutes.")) }
+        if after > 0 { out.append(.init(name: kind == .ride ? "Ride home" : "Walk home", detail: "\(after) min", cue: "")) }
         return .init(title: title, focus: .outdoor, exercises: out)
     }
 

@@ -6,11 +6,18 @@ struct HealthNote: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(text).font(.footnote).foregroundStyle(Palette.soft)
+            Text(text).font(.footnote).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
             NavigationLink { HealthPage() } label: { Text("Health and safety").font(.footnote.weight(.semibold)).foregroundStyle(Palette.moss).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+/// The same line at the end of a form, in small print under the last card.
+struct HealthSection: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Section {} footer: { HealthNote(text) } }
 }
 
 /// What the app's numbers are, what they aren't, and where they come from.
@@ -20,7 +27,7 @@ struct HealthPage: View {
 
     var body: some View {
         Form {
-            Section("Not medical advice") {
+            Section("Before you start") {
                 Text(Self.short)
                 Text(Self.ask)
                 Text("75 Hard is a strict challenge, not a medical program. You can lower any goal, or turn it off, in Daily goals.")

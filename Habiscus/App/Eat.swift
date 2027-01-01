@@ -49,7 +49,7 @@ struct EatView: View {
                         everything
                     }
                     }
-                    HealthNote(!store.settings.food.menus ? "Targets are general guidelines, not medical advice." : "Targets are general guidelines, not medical advice. Nutrition is per serving, as published by Michigan Dining. Kitchens vary, so treat it as an estimate.")
+                    HealthNote(!store.settings.food.menus ? "General guidelines, not medical advice." : "General guidelines, not medical advice. Michigan Dining numbers are per-serving estimates.")
                 }
                 .foregroundStyle(Palette.ink).padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -129,7 +129,7 @@ struct EatView: View {
             }
             if plan.track.isEmpty { Text(log.meals.isEmpty ? "Nothing logged yet" : log.meals.map(\.name).joined(separator: ", ")).foregroundStyle(Palette.soft) }
             (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
-                if isToday && (!menu.isEmpty || !plan.menus) { Button(plan.menus ? "Ate something else" : "Add food", systemImage: "plus") { adding = true } }
+                if isToday && (!menu.isEmpty || !plan.menus) { Button("Add food", systemImage: "plus") { adding = true } }
                 NavigationLink { FoodPlanForm() } label: { Label("Food plan", systemImage: "slider.horizontal.3") }
             }
             .buttonStyle(.glass)
@@ -149,7 +149,7 @@ struct EatView: View {
     private var empty: some View {
         Card(title: dining.problem == nil ? "No menu posted" : "Couldn't get the menu") {
             switch dining.problem {
-            case nil: Text("\(hall.label) has nothing listed for this day. It may be closed, or the menu isn't up yet. Try another hall or day, or add food by hand.")
+            case nil: Text("\(hall.label) may be closed, or the menu isn't up yet.")
             case .offline: Text("The dining site didn't answer. Check your connection and try again.")
             case .needsCheck: Text("The dining site is checking that you're a person. Open it, wait for the page to appear, then tap Done.")
             case .changed: Text("The dining site answered, but its menu couldn't be read. Its page layout may have changed.")
@@ -165,7 +165,7 @@ struct EatView: View {
 
     private var suggestion: some View {
         let a = aim, t = plate.total
-        return Card(title: logged ? "\(meal), logged" : "Your \(meal.lowercased())", done: logged) {
+        return Card(title: "Your \(meal.lowercased())", done: logged) {
             let plan = store.settings.food
             let goals = [plan.track.contains(.calories) ? "about \(Int(a.calories)) cal" : nil, plan.track.contains(.protein) ? "\(Int(a.protein)) g protein" : nil, plan.track.contains(.carbs) ? "no more than \(Int(a.carbs)) g \(plan.netCarbs ? "net carbs" : "carbs")" : nil].compactMap { $0 }
             if !goals.isEmpty { Text("Aim for " + goals.formatted(.list(type: .and)) + ".").font(.subheadline).foregroundStyle(Palette.soft) }
@@ -188,8 +188,8 @@ struct EatView: View {
                 if t.calories < a.calories * 0.7, plan.track.contains(.calories) { Text("This is light for your goal. Add a dish from the full menu.").font(.footnote).foregroundStyle(Palette.soft) }
                 if !plan.diets.isEmpty { Text("Chosen from Michigan Dining's labels. Ask the staff about certification or cross-contact.").font(.footnote).foregroundStyle(Palette.soft) }
                 HStack(spacing: 10) {
-                    Button { log(t) } label: { Text(logged ? "Log again" : isToday ? "I ate this" : "Only for today").frame(maxWidth: .infinity).padding(.vertical, 4) }
-                        .buttonStyle(MainButton()).disabled(!isToday)
+                    if isToday { Button { log(t) } label: { Text(logged ? "Log again" : "I ate this").frame(maxWidth: .infinity).padding(.vertical, 4) }
+                        .buttonStyle(MainButton()) }
                     if options.count > 1 {
                         Button { Feedback.play(.rustle); pick = (pick + 1) % options.count; withAnimation { plate = options[pick] } } label: {
                             Label("Swap", systemImage: "arrow.triangle.2.circlepath").padding(.vertical, 4)
@@ -228,7 +228,6 @@ struct EatView: View {
                 }
                 .buttonStyle(.plain)
             }
-            if !ranking.isEmpty { Text("Best fit first.").font(.footnote).foregroundStyle(Palette.soft) }
         }
     }
 
