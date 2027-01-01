@@ -122,6 +122,13 @@ struct RootView: View {
         .onChange(of: phase, initial: true) { _, p in
             if p == .active { Feedback.ready(); sun = Self.now; store.refreshDay(); Notifier.reschedule(store) }
         }
+        .task(id: store.settings.food.menus && store.settings.onboarded) { // today's menu is ready before you open Eat
+            try? await Task.sleep(for: .seconds(1.5))
+            let food = store.settings.food
+            guard !Task.isCancelled, food.menus, store.settings.onboarded else { return }
+            await DiningLoader.shared.load([food.hall], date: store.today)
+            await DiningLoader.shared.warm(food.hall, from: store.today)
+        }
         .task { // notices the day turning over and the light changing while the app is open
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); store.refreshDay(); if sun != Self.now { Fader.fade(1.5) { sun = Self.now } } }
         }

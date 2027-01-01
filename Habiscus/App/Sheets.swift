@@ -15,6 +15,7 @@ struct MealSheet: View {
     @State private var guessing = false
     @State private var note: String?
     @State private var finding: Find?
+    @State private var suggested: Plate?
 
     /// What the food search is for: a new food, or a replacement for one already listed.
     private struct Find: Identifiable { var id = UUID(); var replacing: Portion? }
@@ -32,6 +33,7 @@ struct MealSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if editing == nil, key <= store.today, let slot = m.slot { SuggestedMeal(key: key, slot: slot, plate: suggested) { dismiss() } }
                 Section {
                     TextField("What was it?", text: $m.name)
                     TextField("Where from? (optional)", text: $place)
@@ -75,6 +77,13 @@ struct MealSheet: View {
             }
             .formPage()
             .navigationTitle(editing == nil ? "Add food" : "Edit food").navigationBarTitleDisplayMode(.inline)
+            .task(id: m.slot) {
+                suggested = nil
+                guard editing == nil, key <= store.today, store.settings.food.menus, let slot = m.slot, slot != "Snack" else { return }
+                DiningLoader.shared.restore(key); suggested = SuggestedMeal.best(slot, key: key, store: store)
+                await DiningLoader.shared.load([store.settings.food.hall], date: key)
+                if !Task.isCancelled { suggested = SuggestedMeal.best(slot, key: key, store: store) }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(m.name.trimmingCharacters(in: .whitespaces).isEmpty && image == nil && m.photo == nil && m.calories == nil) }
@@ -242,7 +251,8 @@ struct ReadingSheet: View {
     @State private var bookID: UUID?
     @State private var pages = 10
     @State private var minutes = 20
-    private var timed: Bool { store.log(key).goals.readMinutes != nil }
+    @State private var chapters = 1
+    private var unit: ReadingUnit { store.log(key).goals.readBy }
     @State private var adding = false
     @State private var title = ""
     @State private var author = ""
@@ -263,7 +273,7 @@ struct ReadingSheet: View {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(b.title).foregroundStyle(Palette.ink)
-                                        Text([b.author, progress(b)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
+                                        Text([b.author, store.progress(b)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
                                     }
                                     Spacer()
                                     if bookID == b.id { Image(systemName: "checkmark") }
@@ -273,8 +283,9 @@ struct ReadingSheet: View {
                         }
                     } header: { Text("Reading now") } footer: { Text("Swipe left to finish a book.") }
                     Section {
-                        if timed { Stepper("\(minutes) minutes", value: $minutes, in: 5...600, step: 5) }
-                        Stepper(timed && pages == 0 ? "Pages (optional)" : "\(pages) pages", value: $pages, in: (timed ? 0 : 1)...500)
+                        if unit == .minutes { Stepper("\(minutes) minutes", value: $minutes, in: 5...600, step: 5) }
+                        if unit == .chapters { Stepper("\(chapters) \(unit.word(chapters))", value: $chapters, in: 1...50) }
+                        Stepper(unit != .pages && pages == 0 ? "Pages (optional)" : "\(pages) \(ReadingUnit.pages.word(pages))", value: $pages, in: (unit == .pages ? 1 : 0)...500)
                     }
                 }
                 Section(open.isEmpty ? "What are you reading?" : "") {
@@ -306,7 +317,7 @@ struct ReadingSheet: View {
                     Button("Log") {
                         guard let bookID else { return }
                         Feedback.play(.tap)
-                        store.update(key) { $0.reading.append(.init(bookID: bookID, pages: pages, minutes: timed ? minutes : nil)) }
+                        store.update(key) { $0.reading.append(.init(bookID: bookID, pages: pages, minutes: unit == .minutes ? minutes : nil, chapters: unit == .chapters ? chapters : nil)) }
                         dismiss()
                     }
                     .disabled(bookID == nil)
@@ -319,15 +330,12 @@ struct ReadingSheet: View {
         .onAppear {
             bookID = open.first { b in store.log(key).reading.last?.bookID == b.id }?.id ?? open.first?.id
             let log = store.log(key)
-            pages = timed ? 0 : max(1, log.goals.pages - log.pagesTotal)
+            pages = unit == .pages ? max(1, log.goals.pages - log.pagesTotal) : 0
+            chapters = max(1, log.goals.readGoal - log.readTotal)
             minutes = max(5, log.goals.readGoal - log.readTotal)
         }
     }
 
-    private func progress(_ b: Book) -> String {
-        let read = store.pagesRead(b)
-        return b.totalPages.map { "\(read) of \($0) pages" } ?? "\(read) pages read"
-    }
     private func add() {
         let known = BookPicker.find(title)
         let b = Book(title: title.trimmingCharacters(in: .whitespaces), author: author.trimmingCharacters(in: .whitespaces).isEmpty ? known?.author ?? "" : author.trimmingCharacters(in: .whitespaces), totalPages: total ?? known?.pages, topics: known?.topics ?? topics)
@@ -434,9 +442,9 @@ struct SnapshotCard: View {
         if f.contains(.food), !d.meals.isEmpty { out.append(("fork.knife", (d.caloriesTotal > 0 && store.settings.food.track.contains(.calories) ? "\(d.caloriesTotal) cal: " : "") + d.meals.map(\.name).joined(separator: ", "))) }
         let kept = d.dueHabits.filter { d.isDone($0) }
         if f.contains(.habits), !kept.isEmpty { out.append(("checklist", kept.map(\.title).joined(separator: ", "))) }
-        if f.contains(.reading), d.pagesTotal > 0 || d.readTotal > 0 {
+        if f.contains(.reading), d.readTotal > 0 {
             let titles = store.books.filter { b in d.reading.contains { $0.bookID == b.id } }.map(\.title).joined(separator: ", ")
-            out.append(("book.fill", "\(d.goals.readMinutes == nil ? d.pagesTotal : d.readTotal) \(d.goals.readUnit)" + (titles.isEmpty ? "" : " of \(titles)")))
+            out.append(("book.fill", "\(d.readTotal) \(d.goals.readBy.word(d.readTotal))" + (titles.isEmpty ? "" : " of \(titles)")))
         }
         return out
     }

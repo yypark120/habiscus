@@ -104,7 +104,7 @@ struct PrivacyForm: View {
     var body: some View {
         Form {
             Section { Toggle("Include in iPhone backups", isOn: store.bind(\.inBackups)) } footer: {
-                Note("Nothing you log is uploaded. Habiscus only goes online for menus from dining.umich.edu. With backups off, losing this iPhone means losing your log.")
+                Note("Nothing you log is uploaded. Habiscus only goes online for menus from dining.umich.edu. Links open in your browser. With backups off, losing this iPhone means losing your log.")
             }
             Section {
                 if let d = Store.signingExpires { LabeledContent("Reinstall by", value: d.formatted(date: .abbreviated, time: .shortened)) }

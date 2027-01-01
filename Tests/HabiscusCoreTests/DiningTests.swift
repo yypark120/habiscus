@@ -58,10 +58,39 @@ final class DiningTests: XCTestCase {
                 XCTAssertLessThanOrEqual(p[0].items.filter(\.food.isHandheld).reduce(0) { $0 + $1.servings }, 1, p[0].title)
                 for i in p.flatMap(\.items) { XCTAssertFalse(i.food.isSweet, i.food.name) }
                 let t = p[0].total; day = day + t
-                XCTAssertLessThan(abs(t.calories - aim.calories) / aim.calories, 0.3, "\(hall.slug) \(meal.name) \(p[0].title)")
+                // A plate you could eat comes first, so it can land well under the goal, but not over it.
+                XCTAssertLessThan(t.calories / aim.calories, 1.15, p[0].title); XCTAssertGreaterThan(t.calories / aim.calories, 0.55, "\(hall.slug) \(meal.name) \(p[0].title)")
                 print("\(hall.slug) \(meal.name) aim \(Int(aim.calories))/\(Int(aim.protein)): \(p[0].title) = \(Int(t.calories)) cal, \(Int(t.protein)) g, C \(Int(t.carbs))/\(Int(aim.carbs)), sugar \(Int(t.sugar)), oil ~\(Int(p[0].items.reduce(0) { $0 + $1.food.oil * $1.servings })), Na \(Int(t.sodium))")
             }
             print("   day \(Int(day.calories)) cal, \(Int(day.protein)) g protein, \(Int(day.carbs)) g carbs, \(Int(day.fat)) g fat, \(Int(day.sugar)) g sugar, \(Int(day.fiber)) g fiber")
         }
+    }
+    /// One or two entrees, and an amount of food a person would eat, whatever the calorie goal.
+    func testPlatesAreAMealYouCouldEat() {
+        let big = Targets(weightLb: 200, heightIn: 70, plan: .init(deficit: 300))
+        for size in MealSize.allCases { for hall in Self.menus { for meal in hall.meals! {
+            let plan = FoodPlanSettings(sizes: [meal.name: size])
+            let aim = MealPlanner.aim(for: meal.name, served: hall.meals!.map(\.name), eaten: [], targets: big, minuteNow: nil, plan: plan)
+            XCTAssertEqual(aim.size, size)
+            let plates = MealPlanner.plates(meal.items, aim: aim, plan: plan)
+            XCTAssertFalse(plates.isEmpty)
+            for p in plates {
+                XCTAssertLessThanOrEqual(p.items.filter { $0.food.role == .main }.reduce(0) { $0 + $1.servings }, size == .lighter ? 1 : 2, p.title)
+                XCTAssertLessThanOrEqual(p.items.reduce(0) { $0 + $1.servings }, size.servings, p.title)
+                XCTAssertLessThan(p.items.reduce(0) { $0 + $1.food.bulk * $1.servings }, size.grams * 1.25, p.title)
+            }
+            if hall.slug == "mosher-jordan" || hall.slug == "south-quad" { print("SIZE \(hall.slug) \(meal.name) \(size) aim \(Int(aim.calories))/\(Int(aim.protein)): \(plates[0].title) = \(Int(plates[0].total.calories)) cal, \(Int(plates[0].total.protein)) g, \(Int(plates[0].items.reduce(0) { $0 + $1.food.bulk * $1.servings })) g food") }
+        } } }
+    }
+    func testLighterDinnerMovesCaloriesToOtherMeals() {
+        let served = ["Breakfast", "Lunch", "Dinner"], plan = FoodPlanSettings(sizes: ["Dinner": .lighter])
+        func aim(_ m: String, _ p: FoodPlanSettings) -> Double { MealPlanner.aim(for: m, served: served, eaten: [], targets: targets, minuteNow: nil, plan: p).calories }
+        XCTAssertLessThan(aim("Dinner", plan), aim("Dinner", .init())); XCTAssertGreaterThan(aim("Lunch", plan), aim("Lunch", .init()))
+        XCTAssertEqual(served.reduce(0) { $0 + aim($1, plan) }, 1900, accuracy: 2)
+    }
+    func testPlanningIsQuick() {
+        let m = Self.menus.flatMap { $0.meals! }.max { $0.items.count < $1.items.count }!, start = Date()
+        _ = MealPlanner.plates(m.items, aim: .init(calories: 700, protein: 45, carbs: 60))
+        print("PLAN \(m.items.count) dishes \(Int(Date().timeIntervalSince(start) * 1000)) ms")
     }
 }

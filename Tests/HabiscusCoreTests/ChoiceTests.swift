@@ -142,7 +142,7 @@ final class ChoiceTests: XCTestCase {
         let old = #"{"onboarded":true,"followsSun":false,"morningRun":false,"food":{"deficit":500,"carbShare":0.25,"hall":"bursley","activity":1.5,"avoid":["pork"],"skipSweets":false,"lessOil":true},"reminders":[{"kind":"weighIn","on":true,"times":[465]}]}"#
         let s = try Tolerant.decode(Data(old.utf8), over: AppSettings())
         XCTAssertEqual(s.appearance, .phone); XCTAssertNil(s.outdoorStart); XCTAssertEqual(s.food.deficit, 500); XCTAssertEqual(s.food.style, .low)
-        XCTAssertEqual(s.food.track, [.calories, .protein, .carbs, .fiber]); XCTAssertEqual(s.cards, TodayCard.allCases); XCTAssertNil(s.reminders[0].days); XCTAssertNil(s.goals.readMinutes)
+        XCTAssertEqual(s.food.track, [.calories, .protein, .carbs, .fiber]); XCTAssertEqual(s.cards, TodayCard.allCases); XCTAssertNil(s.reminders[0].days); XCTAssertNil(s.goals.readMinutes); XCTAssertEqual(s.goals.readBy, .pages); XCTAssertEqual(s.food.size("Dinner"), .normal)
         XCTAssertEqual(try Tolerant.decode(Tolerant.encode(s), over: AppSettings()), s)
     }
 
@@ -176,5 +176,14 @@ final class ChoiceTests: XCTestCase {
             } }
         }
         XCTAssertEqual(missing, [])
+    }
+
+    func testReadingByChapter() {
+        var d = DayLog(key: "2027-01-02", goals: Goals()); d.goals.readBy = .chapters
+        XCTAssertEqual(d.goals.readGoal, 1); XCTAssertEqual(d.goals.readUnit, "chapter"); XCTAssertNil(d.goals.readMinutes)
+        d.reading = [.init(bookID: UUID(), pages: 30)]; XCTAssertFalse(d.isDone(.reading))
+        d.reading.append(.init(bookID: UUID(), pages: 0, chapters: 1)); XCTAssertTrue(d.isDone(.reading)); XCTAssertEqual(d.pagesTotal, 30)
+        d.goals.readBy = .minutes; XCTAssertEqual(d.goals.readGoal, 20); XCTAssertNil(d.goals.readChapters)
+        d.goals.readBy = .pages; XCTAssertEqual(d.goals.readGoal, 10)
     }
 }

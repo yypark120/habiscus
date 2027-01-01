@@ -116,7 +116,7 @@ struct TodayBoard: View {
         case .outfit:
             tile("Outfit", "tshirt.fill", log.outfitPhoto == nil ? "Take it" : "Taken", done: log.outfitPhoto != nil, photo: log.outfitPhoto, tint: TaskKind.photo.color) { router.sheet = .photo(.outfit, key) }
         case .reading:
-            tile("Reading", "book.fill", "\(log.readTotal) of \(log.goals.readGoal) \(log.goals.readMinutes == nil ? "pages" : "min")", done: log.isDone(.reading), share: Double(log.readTotal) / Double(max(log.goals.readGoal, 1)), tint: TaskKind.reading.color) { router.sheet = .reading(key) }
+            tile("Reading", "book.fill", "\(log.readTotal) of \(log.goals.readGoal) \(log.goals.readBy == .minutes ? "min" : log.goals.readUnit)", done: log.isDone(.reading), share: Double(log.readTotal) / Double(max(log.goals.readGoal, 1)), tint: TaskKind.reading.color) { router.sheet = .reading(key) }
         case .weight:
             tile("Weight", "scalemass.fill", log.weight.map(store.settings.bodyUnit.text) ?? "Weigh in", done: log.weight != nil, tint: Palette.sun) { router.sheet = .weight(key) }
         }

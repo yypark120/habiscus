@@ -57,14 +57,16 @@ struct WorkoutLengths: View {
     }
 }
 
-/// Pages or minutes a day.
+/// Pages, chapters or minutes a day.
 struct ReadingGoal: View {
     @Environment(Store.self) private var store
     var body: some View {
         let g = store.settings.goals
-        Picker("Count reading in", selection: .init(get: { g.readMinutes != nil }, set: { m in store.updateSettings { $0.goals.readMinutes = m ? 20 : nil } })) { Text("Pages").tag(false); Text("Minutes").tag(true) }
+        Picker("Count reading in", selection: store.bind(\.goals.readBy)) { ForEach(ReadingUnit.allCases) { Text($0.label).tag($0) } }
         if let m = g.readMinutes {
             Stepper(value: .init(get: { m }, set: { v in store.updateSettings { $0.goals.readMinutes = v } }), in: 5...240, step: 5) { Dial("Read", "\(m)", m == 1 ? "minute" : "minutes") }
+        } else if let c = g.readChapters {
+            Stepper(value: .init(get: { c }, set: { v in store.updateSettings { $0.goals.readChapters = v } }), in: 1...20) { Dial("Read", "\(c)", g.readUnit) }
         } else { Stepper(value: store.bind(\.goals.pages), in: 1...200) { Dial("Read", "\(g.pages)", g.pages == 1 ? "page" : "pages") } }
     }
 }

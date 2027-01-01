@@ -2,16 +2,16 @@
 
 An iPhone app for everyday habits and the [75 Hard challenge](https://andyfrisella.com/pages/75hard-info), which is 75 days of the same daily tasks with no days off. It's made for University of Michigan students: it reads the Michigan Dining menus and suggests what to eat at each meal.
 
-There is no account, and nothing you log is uploaded. Your log stays on your phone, apart from the backup copy the install script saves on your own Mac. The app only goes online to download menus from dining.umich.edu.
+There is no account, and nothing you log is uploaded. Your log stays on your phone, apart from the backup copy the install script saves on your own Mac. The app only goes online to download menus from dining.umich.edu. Web links, such as library searches, open in your browser.
 
 ## What it does
 
 - **75 Hard:** water, two 45-minute workouts, a food plan, 10 pages of reading and a progress photo. Each of the six tasks has a small garden creature asleep on a hill, and it wakes up when you finish the task. The water goal starts at 64 oz, and you can change it. A missed day sends you back to day 1 unless you change that in Settings.
 - **Habits:** add your own, such as skincare or a study block. Choose the name, icon or emoji, type (done or not, count, minutes, checklist), how often, time of day and reminders. You decide whether a missed habit breaks your 75 Hard count.
-- **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. The targets come from the weight, height and goal you type in.
+- **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. A plate has one or two main dishes, and you can make each meal lighter or heavier. The targets come from the weight, height and goal you type in.
 - **Eating out or at home:** take a photo and the app guesses the foods and amounts. You can correct all of it, or search the USDA food list yourself.
 - **Move:** the two workouts start out as a morning run and a lifting plan. The plan starts as a beginner full-body routine on Monday, Wednesday and Friday, with easy cardio, stretching or core on the other days. To use your own, type it in, paste it, or take a photo of it. The photo is read on your phone, and you check the result before it's saved. You can also let the app pick a different workout each day in place of a plan.
-- **Books:** suggestions based on your interests and how you rate what you read. Some are close to what you liked and some are deliberately different.
+- **Books:** suggestions based on your interests and how you rate what you read. Some are close to what you liked and some are deliberately different. Each book has links that search for it at the U-M Library, U-M OverDrive and the Ann Arbor District Library.
 - **Journey:** daily snapshots, a photo timelapse and a weight trend.
 
 ## What you can change
@@ -21,7 +21,7 @@ The first time you open the app, a short setup goes through each tab and asks fo
 - **Food:** lose, stay the same or gain, with your own pace. Set how many carbs you want, including keto and net carbs, or type in your own calories and nutrients. You can choose which numbers to show, or hide them all.
 - **Diets:** vegetarian, vegan, pescatarian, halal, kosher, gluten free, dairy free, nut free and others. You can also add your own rules and foods to avoid.
 - **Workouts:** how long each one lasts, what you do outdoors, which kinds the app can pick, and exercises to leave out.
-- **Everything else:** pounds or kilograms, a goal weight, the water goal, pages or minutes of reading, a book goal, reminder times, days and wording, and the order of the cards on the Today screen.
+- **Everything else:** pounds or kilograms, a goal weight, the water goal, pages, chapters or minutes of reading, a book goal, reminder times, days and wording, and the order of the cards on the Today screen.
 - **Creatures:** pick one for the app icon. They move when you tap or drag them, and each has its own kind of sound, such as bubbles, whistles or knocks on wood. Sounds, creature voices and haptics have separate switches.
 
 Diets go by Michigan Dining's own labels, allergen lists and dish names. The app can't check halal or kosher certification or cross-contact, so ask the dining staff if that matters to you. Few dishes are labeled kosher: 15 of 532 dishes on the January 13, 2027 menus of eight halls.

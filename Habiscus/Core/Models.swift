@@ -38,12 +38,25 @@ struct Goals: Codable, Equatable {
     var outdoorMinutes: Int?
     /// Set when reading is counted in minutes rather than pages, as for audiobooks.
     var readMinutes: Int?
+    /// Set when reading is counted in chapters.
+    var readChapters: Int?
     var tasks: [TaskKind] = TaskKind.allCases
     var habits: [Habit] = []
 
     func length(_ t: TaskKind) -> Int { t == .outdoor ? outdoorMinutes ?? minutes : minutes }
-    var readGoal: Int { readMinutes ?? pages }
-    var readUnit: String { readMinutes == nil ? "pages" : "minutes" }
+    var readBy: ReadingUnit {
+        get { readChapters != nil ? .chapters : readMinutes != nil ? .minutes : .pages }
+        set { readChapters = newValue == .chapters ? readChapters ?? 1 : nil; readMinutes = newValue == .minutes ? readMinutes ?? 20 : nil }
+    }
+    var readGoal: Int { readChapters ?? readMinutes ?? pages }
+    var readUnit: String { readBy.word(readGoal) }
+}
+
+enum ReadingUnit: String, CaseIterable, Identifiable {
+    case pages, chapters, minutes
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    func word(_ n: Int) -> String { n == 1 ? String(rawValue.dropLast()) : rawValue }
 }
 
 struct WaterEntry: Codable, Identifiable, Equatable {
@@ -80,6 +93,7 @@ struct ReadingEntry: Codable, Identifiable, Equatable {
     var bookID: UUID
     var pages: Int
     var minutes: Int?
+    var chapters: Int?
 }
 
 struct Book: Codable, Identifiable, Equatable {
@@ -183,8 +197,14 @@ struct DayLog: Codable, Identifiable, Equatable {
     /// True when some food was logged without this number, so the total is a minimum.
     func isPartial(_ n: Nutrient) -> Bool { meals.contains { n.amount($0) == nil } }
     var pagesTotal: Int { reading.reduce(0) { $0 + $1.pages } }
-    /// Pages or minutes, whichever the day's goal counts.
-    var readTotal: Int { goals.readMinutes == nil ? pagesTotal : reading.reduce(0) { $0 + ($1.minutes ?? 0) } }
+    /// Pages, chapters or minutes, whichever the day's goal counts.
+    var readTotal: Int {
+        switch goals.readBy {
+        case .pages: pagesTotal
+        case .chapters: reading.reduce(0) { $0 + ($1.chapters ?? 0) }
+        case .minutes: reading.reduce(0) { $0 + ($1.minutes ?? 0) }
+        }
+    }
 
     func isDone(_ t: TaskKind) -> Bool {
         switch t {

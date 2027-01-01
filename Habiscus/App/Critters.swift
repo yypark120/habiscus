@@ -298,6 +298,8 @@ struct HillHeader<Extra: View>: View {
     struct Actor: Identifiable { var kind: TaskKind, awake: Bool, size = 104.0; var id: TaskKind { kind } }
     var title: String
     var cast: [Actor]
+    /// Room the buttons take, so the cast stands clear of them.
+    var clear = 138.0
     @ViewBuilder var extra: Extra
     @State private var cues: [TaskKind: Act] = [:]
 
@@ -316,7 +318,7 @@ struct HillHeader<Extra: View>: View {
                             .padding(.horizontal, -a.size * 0.14)
                     }
                 }
-                .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : 138) // clear of the buttons
+                .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : clear) // clear of the buttons
             }
             .overlay(alignment: .topLeading) {
                 HStack {

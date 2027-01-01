@@ -105,6 +105,9 @@ struct MealsForm: View {
                         store.updateSettings { $0.food.eats = ["Breakfast", "Lunch", "Dinner"].filter { $0 == m ? on : f.eats.contains($0) } }
                     }))
                     .disabled(f.eats == [m])
+                    if f.eats.contains(m) {
+                        Picker("\(m) size", selection: .init(get: { f.size(m) }, set: { v in store.updateSettings { $0.food.sizes[m] = v } })) { ForEach(MealSize.allCases) { Text($0.label).tag($0) } }
+                    }
                 }
                 Stepper(value: store.bind(\.food.snacks), in: 0...1000, step: 50) { Dial("Snacks", f.snacks == 0 ? "None" : "\(f.snacks)", f.snacks == 0 ? "" : "cal") }
             }

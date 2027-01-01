@@ -7,6 +7,7 @@ struct BooksPage: View {
     @State private var more = 0
     @State private var different = false
     @State private var editing: Book?
+    @State private var looking: BookPick?
     @State private var choosing = false
 
     var body: some View {
@@ -22,14 +23,14 @@ struct BooksPage: View {
                 Button { editing = b } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(b.title).font(.headline)
-                        Text([b.author, b.totalPages.map { "\(read) of \($0) pages" } ?? "\(read) pages read"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
+                        Text([b.author, store.progress(b)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Palette.soft)
                         if let t = b.totalPages, t > 0 { Meter(value: Double(read) / Double(t), tint: TaskKind.reading.color) }
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             }
-            Button(now.isEmpty ? "Add a book" : "Log pages", systemImage: "plus") { Feedback.play(.tap); router.sheet = .reading(store.today) }.buttonStyle(.glass)
+            Button(now.isEmpty ? "Add a book" : "Log reading", systemImage: "plus") { Feedback.play(.tap); router.sheet = .reading(store.today) }.buttonStyle(.glass)
         }
         if blank {
             Card(title: "Your interests") {
@@ -60,6 +61,7 @@ struct BooksPage: View {
         }
         Color.clear.frame(height: 0)
             .sheet(item: $editing) { BookEditor(book: $0).fontDesign(.rounded).tint(Palette.moss) }
+            .sheet(item: $looking) { BookDetails(pick: $0).fontDesign(.rounded).tint(Palette.moss) }
             .sheet(isPresented: $choosing) {
                 NavigationStack { InterestsForm().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { choosing = false } } } }.fontDesign(.rounded).tint(Palette.moss)
             }
@@ -70,21 +72,17 @@ struct BooksPage: View {
             Segments("Suggestions", selection: $different, [(false, "More like mine"), (true, "Different")]).onChange(of: different) { more = 0 }
             if list.isEmpty { Note("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(list) { p in
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.book.title).font(.subheadline.weight(.semibold))
-                        Text("\(p.book.author) · \(p.why)").font(.footnote).foregroundStyle(different ? Palette.plum : Palette.sun)
-                        Note(p.book.about).font(.footnote).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Menu {
-                        Button("Start reading", systemImage: "book") { Feedback.play(.wake); withAnimation { store.saveBook(book(p)) } }
-                        Button("Not for me", systemImage: "hand.thumbsdown") { withAnimation { store.updateSettings { $0.passedBooks.append(p.book.title) } } }
-                        Menu("I've read it", systemImage: "checkmark") {
-                            ForEach([1, 0, -1], id: \.self) { r in
-                                Button(Ratings.label(r)) { var b = book(p); b.finishedOn = store.today; b.rating = r; b.readBefore = true; withAnimation { store.saveBook(b) } }
-                            }
+                HStack(spacing: 8) {
+                    Button { Feedback.play(.tap); looking = p } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.book.title).font(.subheadline.weight(.semibold))
+                            Text("\(p.book.author) | \(p.book.topics[0].label)").font(.footnote).foregroundStyle(Palette.soft)
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("\(p.book.title), \(p.book.author), \(p.book.topics[0].label)").accessibilityHint("Shows details and where to read it")
+                    Menu {
+                        PickActions(pick: p)
                     } label: { Image(systemName: "ellipsis").frame(width: 36, height: 36).background(Palette.well, in: .circle).frame(width: 44, height: 44).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityLabel("Choose \(p.book.title)")
                 }
@@ -97,7 +95,83 @@ struct BooksPage: View {
         }
     }
 
-    private func book(_ p: BookPick) -> Book { Book(title: p.book.title, author: p.book.author, totalPages: p.book.pages, topics: p.book.topics) }
+}
+
+/// What you can do with a suggestion.
+private struct PickActions: View {
+    var pick: BookPick
+    var start = true
+    var then: () -> Void = {}
+    @Environment(Store.self) private var store
+    var body: some View {
+        if start { Button("Start reading", systemImage: "book") { Feedback.play(.wake); save(pick.asBook) } }
+        Menu("I've read it", systemImage: "checkmark") {
+            ForEach([1, 0, -1], id: \.self) { r in
+                Button(Ratings.label(r)) { var b = pick.asBook; b.finishedOn = store.today; b.rating = r; b.readBefore = true; save(b) }
+            }
+        }
+        Button("Not for me", systemImage: "hand.thumbsdown") { withAnimation { store.updateSettings { $0.passedBooks.append(pick.book.title) } }; then() }
+    }
+    private func save(_ b: Book) { withAnimation { store.saveBook(b) }; then() }
+}
+
+private extension BookPick {
+    var asBook: Book { Book(title: book.title, author: book.author, totalPages: book.pages, topics: book.topics) }
+}
+
+/// One suggestion: what it's about, why it's here and where to read it.
+struct BookDetails: View {
+    var pick: BookPick
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let b = pick.book
+        NavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(b.title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        Text(b.author).foregroundStyle(Palette.soft)
+                        Note(b.about).padding(.top, 6)
+                    }
+                    .padding(.vertical, 4)
+                    LabeledContent("Category", value: b.topics.map(\.label).joined(separator: ", "))
+                    LabeledContent("Length", value: "About \(b.pages) pages")
+                    if pick.why != b.topics[0].label { LabeledContent("Suggested", value: pick.why) }
+                }
+                Section {
+                    Button("Start reading", systemImage: "book") { Feedback.play(.wake); withAnimation { store.saveBook(pick.asBook) }; dismiss() }.fontWeight(.semibold)
+                    PickActions(pick: pick, start: false) { dismiss() }
+                }
+                WhereToRead(title: b.title, author: b.author)
+            }
+            .formPage().navigationTitle("About this book").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Library searches for one book. Nothing is looked up until a row is tapped.
+struct WhereToRead: View {
+    var title: String, author: String
+    var body: some View {
+        Section {
+            ForEach(Shelf.allCases, id: \.self) { s in
+                if let url = s.link(title: title, author: author) {
+                    Link(destination: url) {
+                        HStack(spacing: 12) {
+                            Image(systemName: s.icon).frame(width: 26)
+                            VStack(alignment: .leading) { Text(s.name); Text(s.offers).font(.subheadline).foregroundStyle(Palette.soft) }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .foregroundStyle(Palette.moss).accessibilityHint("Opens in your browser")
+                }
+            }
+        } header: { Text("Where to read") } footer: { Note("Each one opens in your browser. Check there for available copies.") }
+    }
 }
 
 struct Ratings: View {
@@ -153,6 +227,7 @@ struct BookEditor: View {
                     Toggle("Finished", isOn: .init(get: { book.finishedOn != nil }, set: { book.finishedOn = $0 ? store.today : nil; book.readBefore = nil }))
                     if book.finishedOn != nil { Picker("How was it?", selection: $book.rating) { Ratings() } }
                 }
+                if !book.title.trimmingCharacters(in: .whitespaces).isEmpty { WhereToRead(title: book.title, author: book.author) }
                 Section { Button("Delete book", role: .destructive) { Feedback.play(.tap); removing = true }.foregroundStyle(Palette.red) }
             }
             .formPage().navigationTitle("Book").navigationBarTitleDisplayMode(.inline)

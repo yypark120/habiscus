@@ -170,6 +170,13 @@ final class Store {
         days.values.flatMap(\.reading).filter { $0.bookID == b.id }.reduce(0) { $0 + $1.pages }
     }
 
+    /// "40 of 320 pages", "3 chapters read" or both, from what's been logged.
+    func progress(_ b: Book) -> String {
+        let read = pagesRead(b), chapters = days.values.flatMap(\.reading).filter { $0.bookID == b.id }.reduce(0) { $0 + ($1.chapters ?? 0) }
+        let pages = b.totalPages.map { "\(read) of \($0) pages" } ?? "\(read) pages read"
+        return chapters == 0 ? pages : "\(chapters) \(ReadingUnit.chapters.word(chapters)) read" + (read > 0 ? " · \(pages)" : "")
+    }
+
     private func applyFeedback() {
         Feedback.sounds = settings.sounds
         Feedback.haptics = settings.haptics

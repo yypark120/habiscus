@@ -218,7 +218,7 @@ struct DayCards: View {
                     }
                 }
                 Spacer()
-                Button(log.goals.readMinutes == nil ? "Log pages" : "Log reading") { show(.reading(key)) }.buttonStyle(.glass)
+                Button(log.goals.readBy == .pages ? "Log pages" : log.goals.readBy == .chapters ? "Log chapters" : "Log reading") { show(.reading(key)) }.buttonStyle(.glass)
             }
         }
     }
