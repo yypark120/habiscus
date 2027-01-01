@@ -84,6 +84,9 @@ struct RootView: View {
         return .at(Date())
     }
 
+    /// Animates only the fade. Animating the whole change would also send the creatures drifting in from the corner.
+    private static let fade = AnyTransition.opacity.animation(.smooth(duration: 0.6))
+
     private var look: Look { store.settings.appearance }
     private var shade: ColorScheme? { look == .phone ? nil : look == .sun ? (sun == .night ? .dark : .light) : look == .dark ? .dark : .light }
 
@@ -100,9 +103,9 @@ struct RootView: View {
                     Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
                 }
                 .tabBarMinimizeBehavior(.never)
-                .transition(.opacity)
+                .transition(Self.fade)
             } else {
-                OnboardingView().transition(.opacity)
+                OnboardingView().transition(Self.fade)
             }
         }
         .sheet(item: $router.sheet) { SheetView(sheet: $0).scrollDismissesKeyboard(.immediately) }

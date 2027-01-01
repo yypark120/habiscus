@@ -81,7 +81,7 @@ struct HabitChip: View {
                         if habit.kind == .minutes { Button("Take 5 min back", systemImage: "minus") { change { $0.set(habit, amount: amount - 5) } } }
                         Button("Clear", systemImage: "arrow.uturn.backward") { change { $0.set(habit, done: false) } }
                     }
-                    if !habit.note.isEmpty { Text(habit.note) }
+                    if !habit.note.isEmpty { Note(habit.note) }
                 }
             }
         }
@@ -164,7 +164,7 @@ private struct HabitRow: View {
                 if habit.kind == .minutes { Button("Take 5 min back", systemImage: "minus") { change { $0.set(habit, amount: amount - 5) } } }
                 Button("Clear", systemImage: "arrow.uturn.backward") { change { $0.set(habit, done: false) } }
             }
-            if !habit.note.isEmpty { Text(habit.note) }
+            if !habit.note.isEmpty { Note(habit.note) }
         }
     }
 
@@ -280,7 +280,7 @@ struct HabitEditor: View {
                     Toggle("Needed for a full day", isOn: $h.required).disabled(!h.canBeRequired)
                     if existing { Toggle("Paused", isOn: $h.paused) }
                 } footer: {
-                    Text(!h.canBeRequired ? "Weekly habits have no set day, so they can't decide whether a day is full." : store.settings.missRule == .restart ? "When on, missing it sends you back to day 1." : "When on, a day without it counts as missed.")
+                    Note(!h.canBeRequired ? "Weekly habits have no set day, so they can't decide whether a day is full." : store.settings.missRule == .restart ? "When on, missing it sends you back to day 1." : "When on, a day without it counts as missed.")
                 }
                 if existing { Section { Button("Delete habit", role: .destructive) { Feedback.play(.tap); deleting = true }.foregroundStyle(Palette.red) } }
             }
@@ -322,7 +322,7 @@ struct HabitEditor: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .ignore).accessibilityLabel("Done on \(keys.filter { store.days[$0]?.isDone(h) == true }.count) of the last 35 days")
-        } header: { Text("Last five weeks") } footer: { Text(n == 0 ? "Weeks run Monday to Sunday." : "\(n) \(h.weeklyGoal == nil ? (n == 1 ? "time" : "times") : (n == 1 ? "week" : "weeks")) in a row.") }
+        } header: { Text("Last five weeks") } footer: { Note(n == 0 ? "Weeks run Monday to Sunday." : "\(n) \(h.weeklyGoal == nil ? (n == 1 ? "time" : "times") : (n == 1 ? "week" : "weeks")) in a row.") }
     }
 
     private var icon: some View {

@@ -24,13 +24,18 @@ struct HabiscusScene: View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height, cast = TaskKind.allCases.filter(log.goals.tasks.contains)
             ZStack {
-                StretchyHill(peek: peek).frame(width: w, height: h, alignment: .top)
-                if daypart == .night { Fireflies(still: still) }
-                ForEach(cast) { t in
-                    let n = TaskKind.allCases.firstIndex(of: t)!, size = w * 0.215
-                    CritterSpot(kind: t, awake: log.isDone(t), size: size, place: n, peek: peek, cue: cues[t]) { if t == .reading { shake(cast, from: t) } }
-                        .position(x: w * (0.13 + Double(n) * 0.148), y: h * (n % 2 == 0 ? 0.80 : 0.875) - size * (Critter.feet - 0.5))
+                ZStack {
+                    Hill().offset(y: -Zoom.spare).frame(width: w, height: h, alignment: .top)
+                    // More sky above the picture, from its top edge, for when the page is pulled down.
+                    Hill().frame(width: w, height: 1, alignment: .top).clipped().scaleEffect(y: 600, anchor: .bottom).position(x: w / 2, y: 0.5 - Zoom.spare)
+                    if daypart == .night { Fireflies(still: still) }
+                    ForEach(cast) { t in
+                        let n = TaskKind.allCases.firstIndex(of: t)!, size = w * 0.215
+                        CritterSpot(kind: t, awake: log.isDone(t), size: size, place: n, peek: peek, cue: cues[t]) { if t == .reading { shake(cast, from: t) } }
+                            .position(x: w * (0.13 + Double(n) * 0.148), y: h * (n % 2 == 0 ? 0.80 : 0.875) - size * (Critter.feet - 0.5))
+                    }
                 }
+                .modifier(Zoom(peek: peek))
                 PageEdge().position(x: w / 2, y: h - PageEdge.height / 2)
             }
             .clipShape(OpenTop())
@@ -51,14 +56,13 @@ struct HabiscusScene: View {
 private struct OpenTop: Shape {
     func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX, y: r.minY - 600, width: r.width, height: r.height + 600)) }
 }
-/// The hill grows to fill the gap when the page is pulled down. It grows from the creatures' feet, so they stay put.
-private struct StretchyHill: View {
+/// Pulling the page down brings the whole hillside closer: the grass, and the creatures with it, so their feet stay where they stand.
+/// It slows down before the outer ones leave the screen.
+private struct Zoom: ViewModifier {
     var peek: Peek
-    var body: some View {
-        GeometryReader { g in
-            Hill().offset(y: -40).frame(width: g.size.width, height: g.size.height, alignment: .top)
-                .scaleEffect(1 + max(0, peek.pull - 36) / (g.size.height * 0.84), anchor: .init(x: 0.5, y: 0.84))
-        }
+    static let spare = 40.0
+    func body(content: Content) -> some View {
+        content.scaleEffect(1 + 0.14 * (1 - exp(-peek.pull / 80)), anchor: .init(x: 0.5, y: 0.84))
     }
 }
 
@@ -76,14 +80,14 @@ private struct CritterSpot: View {
     @State private var hops = 0
 
     var body: some View {
-        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place, cue: cue, performs: true, gaze: awake ? min(1, peek.pull / 64) : 0, duck: duck, peeping: peeping, onFinish: onFinish)
+        PlayfulCritter(kind: kind, awake: awake, size: size, nudge: hops, onHill: true, sprout: place, cue: cue, performs: true, looksUp: awake && peek.pull > 20, duck: duck, peeping: peeping, onFinish: onFinish)
         .task(id: peek.hiding) { await hide(peek.hiding) }
         // A full day sets them all hopping, one after another.
         .onChange(of: store.blooms) { Task { await clearView(); try? await Task.sleep(for: .milliseconds(1900 + place * 110)); hops += 1 } }
         .accessibilityElement()
         .accessibilityLabel("\(kind.label), \(awake ? "done" : "not done yet")")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { Feedback.voice(kind, awake ? .hello : .sleepy); hops += 1 }
+        .accessibilityAction { Feedback.chat(kind, awake: awake); hops += 1 }
     }
 
     /// Those awake duck into the grass, and after a moment some of them look out. Those asleep open their eyes.

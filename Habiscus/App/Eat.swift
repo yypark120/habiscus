@@ -171,10 +171,10 @@ struct EatView: View {
     private var empty: some View {
         Card(title: dining.problem == nil ? "No menu posted" : "Couldn't get the menu") {
             switch dining.problem {
-            case nil: Text("\(hall.label) may be closed, or the menu isn't up yet.")
-            case .offline: Text("The dining site didn't answer. Check your connection and try again.")
-            case .needsCheck: Text("The dining site is checking that you're a person. Open it, wait for the page to appear, then tap Done.")
-            case .changed: Text("The dining site answered, but its menu couldn't be read. Its page layout may have changed.")
+            case nil: Note("\(hall.label) may be closed, or the menu isn't up yet.")
+            case .offline: Note("The dining site didn't answer. Check your connection and try again.")
+            case .needsCheck: Note("The dining site is checking that you're a person. Open it, wait for the page to appear, then tap Done.")
+            case .changed: Note("The dining site answered, but its menu couldn't be read. Its page layout may have changed.")
             }
             HStack {
                 if dining.problem == .needsCheck || dining.problem == .changed { Button("Open the site") { checking = true } }
@@ -193,7 +193,7 @@ struct EatView: View {
                 if logged { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss).accessibilityLabel("Done") }
             }
             if !goals.isEmpty { Text("Aim for " + goals.formatted(.list(type: .and))).font(.footnote).foregroundStyle(Palette.soft) }
-            if plate.items.isEmpty { Text("Nothing here fits the plan. Add dishes from the full menu.").font(.subheadline) }
+            if plate.items.isEmpty { Note("Nothing here fits the plan. Add dishes from the full menu.").font(.subheadline) }
             ForEach(plate.items) { i in
                 FoodRow(food: i.food, servings: i.servings) { n in
                     withAnimation(.snappy) {
@@ -206,8 +206,8 @@ struct EatView: View {
                     Divider()
                     Text("Total: " + plan.text(t)).font(.footnote.weight(.semibold))
                 }
-                if t.calories < a.calories * 0.7, plan.track.contains(.calories) { Text("This is light for your goal. Add a dish from the full menu.").font(.footnote).foregroundStyle(Palette.soft) }
-                if !plan.diets.isEmpty { Text("Chosen from Michigan Dining's labels. Ask the staff about certification or cross-contact.").font(.footnote).foregroundStyle(Palette.soft) }
+                if t.calories < a.calories * 0.7, plan.track.contains(.calories) { Note("This is light for your goal. Add a dish from the full menu.").font(.footnote).foregroundStyle(Palette.soft) }
+                if !plan.diets.isEmpty { Note("Chosen from Michigan Dining's labels. Ask the staff about certification or cross-contact.").font(.footnote).foregroundStyle(Palette.soft) }
                 HStack(spacing: 8) {
                     if isToday { Button { log(t) } label: { Text(logged ? "Log again" : "I ate this").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(MainButton()) }
                     if options.count > 1 {
@@ -230,7 +230,7 @@ struct EatView: View {
     private var halls: some View {
         Card(title: meal) {
             if ranking.isEmpty {
-                if dining.loading { ProgressView("Getting the menus").frame(maxWidth: .infinity) } else { Text("No other hall has a plate for this meal.").font(.subheadline).foregroundStyle(Palette.soft) }
+                if dining.loading { ProgressView("Getting the menus").frame(maxWidth: .infinity) } else { Note("No other hall has a plate for this meal.").font(.subheadline).foregroundStyle(Palette.soft) }
             }
             ForEach(ranking, id: \.hall) { r in
                 Button { Feedback.play(.tap); hall = r.hall; comparing = false } label: {

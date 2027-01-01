@@ -3,9 +3,11 @@ import SwiftUI
 /// Something a creature does without being touched. A new one starts each time the value changes.
 struct Act: Equatable {
     enum Move: Equatable {
-        /// Turns toward a neighbour or looks about: -1 is left, 1 is right.
+        /// Looks toward a neighbour or about: -1 is left, 1 is right.
         case look(Double)
-        case blink, yawn
+        case blink
+        /// Nods off for a second and catches itself.
+        case nod
         /// Asleep: shifts about, or opens its eyes for a moment.
         case stir, peep
         /// The ground shook.
@@ -17,32 +19,32 @@ struct Act: Equatable {
     private var id = UUID()
     init(_ move: Move) { self.move = move }
 
-    struct Pose { var x = 0.0, y = 0.0, squash = 0.0, lean = 0.0, turn = 0.0 }
-    /// Where a creature goes, as (value, seconds) one after another. Distances are shares of its size.
-    struct Steps { var x: [(Double, Double)] = [], y: [(Double, Double)] = [], squash: [(Double, Double)] = [], lean: [(Double, Double)] = [], turn: [(Double, Double)] = [] }
+    struct Pose { var x = 0.0, y = 0.0, lean = 0.0 }
+    /// Where a creature goes, as (value, seconds) one after another. Distances are shares of its size. They move and tilt, and never stretch.
+    struct Steps { var x: [(Double, Double)] = [], y: [(Double, Double)] = [], lean: [(Double, Double)] = [] }
 
     func steps(_ kind: TaskKind) -> Steps {
         switch move {
-        case .look(let way): Steps(squash: [(-0.02, 0.3), (-0.02, 1.3), (0, 0.35)], lean: [(way * 5, 0.3), (way * 5, 1.3), (0, 0.35)], turn: [(way * 34, 0.3), (way * 34, 1.3), (0, 0.35)])
+        case .look(let way): Steps(lean: [(way * 4, 0.3), (way * 4, 1.3), (0, 0.35)])
         case .blink: Steps()
-        case .yawn: Steps(squash: [(0.06, 0.3), (-0.11, 0.5), (-0.11, 0.45), (0.05, 0.25), (0, 0.3)], lean: [(0, 0.3), (-7, 0.5), (-7, 0.45), (0, 0.5)])
-        case .stir: Steps(squash: [(0.05, 0.5), (-0.03, 0.5), (0, 0.5)], lean: [(6, 0.5), (-3, 0.6), (0, 0.5)])
-        case .peep: Steps(squash: [(-0.05, 0.18), (-0.05, 0.8), (0, 0.3)], turn: [(0, 0.3), (20, 0.25), (20, 0.35), (0, 0.3)])
-        case .jolt: Steps(y: [(-0.11, 0.1), (0, 0.13), (-0.03, 0.08), (0, 0.1)], squash: [(-0.05, 0.1), (0.08, 0.14), (0, 0.25)], lean: [(4, 0.1), (-3, 0.15), (0, 0.2)])
+        case .nod: Steps(lean: [(9, 1.0), (-3, 0.14), (0, 0.3)])
+        case .stir: Steps(lean: [(6, 0.5), (-3, 0.6), (0, 0.5)])
+        case .peep: Steps(lean: [(3, 0.3), (3, 0.7), (0, 0.4)])
+        case .jolt: Steps(y: [(-0.11, 0.1), (0, 0.13), (-0.03, 0.08), (0, 0.1)], lean: [(4, 0.1), (-3, 0.15), (0, 0.2)])
         case .finish:
             switch kind {
-            case .water: // crouches, leaps and lands in a splash
-                Steps(y: [(0, 0.2), (-0.42, 0.24), (0, 0.18), (-0.06, 0.12), (0, 0.12)], squash: [(0.2, 0.18), (-0.16, 0.14), (-0.05, 0.14), (-0.1, 0.16), (0.3, 0.07), (-0.08, 0.16), (0.03, 0.14), (0, 0.14)])
+            case .water: // sinks into the grass, leaps and lands in a splash
+                Steps(y: [(0.08, 0.2), (-0.42, 0.24), (0, 0.18), (-0.06, 0.12), (0, 0.12)], lean: [(0, 0.2), (-8, 0.2), (6, 0.22), (0, 0.2)])
             case .reading: // heaves itself up, hangs there and drops like the rock it is
-                Steps(y: [(0, 0.14), (-0.3, 0.3), (-0.31, 0.1), (0, 0.07), (-0.02, 0.06), (0, 0.06)], squash: [(0.06, 0.14), (-0.03, 0.3), (-0.03, 0.15), (0.13, 0.05), (0, 0.3)], lean: [(0, 0.14), (-7, 0.3), (-7, 0.1), (0, 0.07), (2, 0.08), (0, 0.12)])
-            case .main: // three squats, then stands tall
-                Steps(squash: [(0.24, 0.2), (-0.03, 0.17), (0.24, 0.2), (-0.03, 0.17), (0.24, 0.2), (-0.14, 0.2), (-0.1, 0.35), (0, 0.25)])
+                Steps(y: [(0, 0.14), (-0.3, 0.3), (-0.31, 0.1), (0, 0.07), (-0.02, 0.06), (0, 0.06)], lean: [(0, 0.14), (-7, 0.3), (-7, 0.1), (0, 0.07), (2, 0.08), (0, 0.12)])
+            case .main: // three squats down in the grass, then a jump
+                Steps(y: [(0.09, 0.18), (0, 0.16), (0.09, 0.18), (0, 0.16), (0.09, 0.18), (-0.24, 0.2), (0, 0.18), (-0.03, 0.08), (0, 0.08)])
             case .outdoor: // a lap of its patch
-                Steps(x: [(-0.2, 0.22), (0.24, 0.42), (0, 0.24)], y: (0..<8).flatMap { _ in [(-0.09, 0.055), (0, 0.055)] }, lean: [(-11, 0.1), (-11, 0.12), (12, 0.1), (12, 0.32), (-6, 0.1), (0, 0.24)], turn: [(-25, 0.1), (-25, 0.12), (25, 0.12), (25, 0.3), (0, 0.24)])
-            case .diet: // twirls
-                Steps(y: [(0, 0.12), (-0.12, 0.25), (-0.12, 0.2), (0, 0.18)], squash: [(0.12, 0.12), (-0.06, 0.25), (-0.06, 0.2), (0.14, 0.18), (0, 0.25)], turn: [(-20, 0.12), (720, 0.66)])
-            case .photo: // holds a pose for the camera
-                Steps(x: [(0.05, 0.25), (0.05, 0.65), (0, 0.2)], squash: [(0.08, 0.12), (-0.12, 0.16), (-0.12, 0.62), (0, 0.25)], lean: [(0, 0.12), (15, 0.16), (15, 0.62), (0, 0.25)], turn: [(0, 0.12), (-28, 0.16), (-28, 0.62), (0, 0.25)])
+                Steps(x: [(-0.2, 0.22), (0.24, 0.42), (0, 0.24)], y: (0..<8).flatMap { _ in [(-0.09, 0.055), (0, 0.055)] }, lean: [(-11, 0.1), (-11, 0.12), (12, 0.1), (12, 0.32), (-6, 0.1), (0, 0.24)])
+            case .diet: // dances from foot to foot
+                Steps(x: [(-0.08, 0.18), (0.08, 0.24), (-0.08, 0.24), (0, 0.2)], y: [(-0.08, 0.09), (0, 0.09), (-0.1, 0.12), (0, 0.12), (-0.1, 0.12), (0, 0.12), (-0.06, 0.1), (0, 0.1)], lean: [(-14, 0.18), (14, 0.24), (-14, 0.24), (0, 0.2)])
+            case .photo: // tips its head for the camera, and winks out the flash
+                Steps(x: [(0.05, 0.25), (0.05, 0.65), (0, 0.2)], y: [(0, 0.1), (-0.07, 0.12), (0, 0.12)], lean: [(0, 0.12), (15, 0.16), (15, 0.62), (0, 0.25)])
             }
         }
     }
@@ -58,35 +60,43 @@ struct Act: Equatable {
         }
     }
     /// Seconds into the move when the eyes open or close, and for how long.
-    var blink: (after: Double, lasting: Double)? {
+    func blink(_ kind: TaskKind) -> (after: Double, lasting: Double)? {
         switch move {
         case .blink: (0, 0.13)
-        case .yawn: (0.3, 0.95)
-        case .peep: (0.05, 1.0)
+        case .nod: (0.35, 0.68)
+        case .peep: (0.05, 1.3)
+        case .finish: kind == .photo ? (0.42, 0.22) : nil
+        default: nil
+        }
+    }
+    /// Where the eyes go and for how long.
+    var glance: (way: Glance, after: Double, lasting: Double)? {
+        switch move {
+        case .look(let way): (way < 0 ? .left : .right, 0.08, 1.5)
+        case .peep: (.right, 0.45, 0.6)
+        case .jolt: (.up, 0, 0.5)
         default: nil
         }
     }
 }
+/// Which way the pupils point, when it isn't straight ahead.
+enum Glance: String { case left, right, up }
 
 extension View {
     /// Plays an act when it changes.
     func performs(_ act: Act?, as kind: TaskKind, size: Double) -> some View {
         let foot = UnitPoint(x: 0.5, y: Critter.feet), s = act?.steps(kind) ?? .init()
         return keyframeAnimator(initialValue: Act.Pose(), trigger: act) { v, p in
-            v.rotation3DEffect(.degrees(p.turn), axis: (0, 1, 0), perspective: 0.3)
-                .scaleEffect(x: 1 + p.squash, y: 1 - p.squash, anchor: foot)
-                .rotationEffect(.degrees(p.lean), anchor: foot)
+            v.rotationEffect(.degrees(p.lean), anchor: foot)
                 .offset(x: p.x * size, y: p.y * size)
         } keyframes: { _ in
             KeyframeTrack(\.x) { for k in s.x { CubicKeyframe(k.0, duration: k.1) } }
             KeyframeTrack(\.y) { for k in s.y { CubicKeyframe(k.0, duration: k.1) } }
-            KeyframeTrack(\.squash) { for k in s.squash { CubicKeyframe(k.0, duration: k.1) } }
             KeyframeTrack(\.lean) { for k in s.lean { CubicKeyframe(k.0, duration: k.1) } }
-            KeyframeTrack(\.turn) { for k in s.turn { CubicKeyframe(k.0, duration: k.1) } }
         }
     }
 
-    /// Every few seconds one of these creatures looks about, yawns, or turns to the one beside it.
+    /// Every few seconds one of these creatures looks about, blinks, nods off, or turns to the one beside it.
     func idles(_ cast: [(kind: TaskKind, awake: Bool)], cues: Binding<[TaskKind: Act]>) -> some View { modifier(Idling(cast: cast, cues: cues)) }
 }
 
@@ -106,7 +116,7 @@ private struct Idling: ViewModifier {
                 let beside = [i - 1, i + 1].filter { cast.indices.contains($0) }.randomElement()
                 switch Int.random(in: 0..<10) {
                 case 0..<3: cues[one.kind] = Act(.blink)
-                case 3..<5: cues[one.kind] = Act(.yawn)
+                case 3..<5: cues[one.kind] = Act(.nod)
                 case 5..<7: cues[one.kind] = Act(.look(Bool.random() ? 1 : -1))
                 default:
                     guard let beside else { cues[one.kind] = Act(.look(-1)); continue }

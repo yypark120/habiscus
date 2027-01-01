@@ -1,6 +1,6 @@
 # Habiscus
 
-An iPhone app for everyday habits and the 75 Hard challenge, which is 75 days of the same daily tasks with no days off. It's made for University of Michigan students: it reads the Michigan Dining menus and suggests what to eat at each meal.
+An iPhone app for everyday habits and the [75 Hard challenge](https://andyfrisella.com/pages/75hard-info), which is 75 days of the same daily tasks with no days off. It's made for University of Michigan students: it reads the Michigan Dining menus and suggests what to eat at each meal.
 
 There is no account, and nothing you log is uploaded. Your log stays on your phone, apart from the backup copy the install script saves on your own Mac. The app only goes online to download menus from dining.umich.edu.
 

@@ -93,7 +93,7 @@ struct WorkoutView: View {
                     Button("Edit") { Feedback.play(.tap); minutes = m; finishing = true }.buttonStyle(.glass)
                     Button("Undo") { Feedback.play(.rustle); store.update(key) { $0[keyPath: path].minutes = nil } }.buttonStyle(.glass)
                 }
-                if m < goal { Text("\(goal - m) more minutes to count today.").font(.subheadline).foregroundStyle(Palette.soft) }
+                if m < goal { Note("\(goal - m) more minutes to count today.").font(.subheadline).foregroundStyle(Palette.soft) }
             } else {
                 SideBySide(spacing: 8) {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -195,7 +195,7 @@ struct ExerciseRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(exercise.name).font(.subheadline.weight(.semibold))
                         HStack(spacing: 4) {
-                            Text(exercise.detail)
+                            Note(exercise.detail)
                             if !exercise.cue.isEmpty { Image(systemName: "info.circle").font(.caption) }
                         }
                         .font(.footnote).foregroundStyle(Palette.soft)

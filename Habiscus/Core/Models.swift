@@ -227,6 +227,11 @@ struct Routine: Codable, Identifiable, Equatable {
     var text: String
 }
 
+enum HapticStrength: String, Codable, CaseIterable {
+    case low, medium, high
+    var label: String { rawValue.capitalized }
+}
+
 struct AppSettings: Codable, Equatable {
     var onboarded = false
     /// Files saved before this existed get their old defaults brought up to date once.
@@ -264,6 +269,7 @@ struct AppSettings: Codable, Equatable {
     var rolloverHour = 3
     var sounds = true
     var haptics = true
+    var hapticStrength = HapticStrength.medium
     /// The app is light by day and dark at night. Off follows the iPhone's own setting.
     var followsSun = true
     /// Set once a look is picked by name. Before that, `followsSun` decides.

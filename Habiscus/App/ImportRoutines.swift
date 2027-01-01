@@ -21,7 +21,7 @@ struct ImportRoutines: View {
                     Button("Take or choose a photo", systemImage: "camera") { camera = true }.disabled(busy != nil)
                     PasteButton(payloadType: String.self) { s in Task { @MainActor in add(s.joined(separator: "\n")) } }
                     if let busy { HStack { Text(busy); Spacer(); ProgressView() } }
-                    if let note { Text(note).font(.subheadline).foregroundStyle(Palette.soft) }
+                    if let note { Note(note).font(.subheadline).foregroundStyle(Palette.soft) }
                 }
                 Section {
                     TextField("Monday: Push\nBench press 3x10\nShoulder press 3 sets of 8-12\n\nWednesday: Pull\nRow 3x10", text: $text, axis: .vertical).lineLimit(6...40)
@@ -30,7 +30,7 @@ struct ImportRoutines: View {
                     }
                     if let before { Button("Undo tidy up", systemImage: "arrow.uturn.backward") { text = before; self.before = nil } }
                     if !text.isEmpty { Button("Clear", role: .destructive) { text = ""; before = nil; note = nil }.foregroundStyle(Palette.red) }
-                } header: { Text("Your plan") } footer: { Text("Habiscus doesn't check whether a plan is safe for you.") }
+                } header: { Text("Your plan") } footer: { Note("Habiscus doesn't check whether a plan is safe for you.") }
 
                 ForEach(Array(found.routines.enumerated()), id: \.offset) { _, r in
                     Section {
@@ -47,7 +47,7 @@ struct ImportRoutines: View {
                 if !found.routines.isEmpty {
                     Section {
                         Picker("Save as", selection: $replace) { Text("My whole plan").tag(true); Text("Extra routines").tag(false) }
-                    } footer: { if replace { Text("Replaces your current routines and week.") } }
+                    } footer: { if replace { Note("Replaces your current routines and week.") } }
                 }
             }
             .formPage()

@@ -47,7 +47,7 @@ struct TodayView: View {
                     }
                 }
                 .crayon(.largeTitle).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
-                Text(c.phase == .active ? "\(log.doneCount) of \(log.neededCount) done today" : c.phase == .finished ? "Keep logging as long as you like." : "Anything you log today is practice.")
+                Note(c.phase == .active ? "\(log.doneCount) of \(log.neededCount) done today" : c.phase == .finished ? "Keep logging as long as you like." : "Anything you log today is practice.")
                     .font(.subheadline.weight(.medium)).lineLimit(2).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
             .foregroundStyle(Palette.sky).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -68,7 +68,7 @@ struct RestartCard: View {
     @State private var fixing = false
     var body: some View {
         Card(title: "Back to day 1") {
-            Text("\(missed.dayTitle) wasn't finished. If it was, log what's missing to get your count back.")
+            Note("\(missed.dayTitle) wasn't finished. If it was, log what's missing to get your count back.")
                 .font(.subheadline).foregroundStyle(Palette.soft)
             Button("Fix \(missed.dayTitle)") { Feedback.play(.tap); fixing = true }.buttonStyle(.glass)
         }

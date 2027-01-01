@@ -210,9 +210,9 @@ private struct WeightPage: View {
             Card(title: "7-day average") {
                 HStack(alignment: .firstTextBaseline) {
                     Text(u.text(last.avg)).font(.title.bold())
-                    Text("\(change > 0 ? "+" : change < 0 ? "−" : "")\(u.text(abs(change))) since you started").font(.subheadline).foregroundStyle(Palette.soft)
+                    Note("\(change > 0 ? "+" : change < 0 ? "−" : "")\(u.text(abs(change))) since you started").font(.subheadline).foregroundStyle(Palette.soft)
                 }
-                if let goal { Text(abs(last.avg - goal) < 0.5 ? "At your goal of \(u.text(goal))" : "\(u.text(abs(last.avg - goal))) from your goal of \(u.text(goal))").font(.subheadline).foregroundStyle(Palette.soft) }
+                if let goal { Note(abs(last.avg - goal) < 0.5 ? "At your goal of \(u.text(goal))" : "\(u.text(abs(last.avg - goal))) from your goal of \(u.text(goal))").font(.subheadline).foregroundStyle(Palette.soft) }
                 Chart {
                     if let goal { RuleMark(y: .value("Goal", u.shown(goal))).foregroundStyle(Palette.sun).lineStyle(.init(lineWidth: 2, dash: [6, 5])) }
                     ForEach(points) { p in

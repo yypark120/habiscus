@@ -76,7 +76,7 @@ struct ChipGrid<Item: Hashable>: View {
                 Button { toggle(i) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Palette.moss : Palette.soft)
-                        Text(label(i)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
+                        Text(label(i)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12).frame(minHeight: 44)

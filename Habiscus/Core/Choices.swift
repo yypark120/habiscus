@@ -29,9 +29,9 @@ enum Diet: String, Codable, CaseIterable, Identifiable {
     var detail: String? {
         switch self {
         case .pescatarian: "Vegetarian dishes and fish"
-        case .halal: "Dishes labeled halal, and vegetarian ones. No pork or alcohol"
-        case .kosher: "Only dishes labeled kosher. Most days that's a few"
-        case .kosherStyle: "No pork or shellfish, and no meat with dairy. Not certified"
+        case .halal: "Halal or vegetarian, no pork or alcohol"
+        case .kosher: "Only dishes labeled kosher, often few"
+        case .kosherStyle: "No pork, shellfish, or meat with dairy"
         case .glutenFree: "Only dishes labeled gluten free"
         case .paleo: "No grains, dairy, beans or soy"
         default: nil

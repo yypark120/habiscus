@@ -68,13 +68,13 @@ struct BooksPage: View {
     private func picks(_ list: [BookPick]) -> some View {
         Card(title: "What to read next") {
             Segments("Suggestions", selection: $different, [(false, "More like mine"), (true, "Different")]).onChange(of: different) { more = 0 }
-            if list.isEmpty { Text("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
+            if list.isEmpty { Note("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(list) { p in
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.book.title).font(.subheadline.weight(.semibold))
                         Text("\(p.book.author) · \(p.why)").font(.footnote).foregroundStyle(different ? Palette.plum : Palette.sun)
-                        Text(p.book.about).font(.footnote).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                        Note(p.book.about).font(.footnote).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Menu {
@@ -117,8 +117,8 @@ struct InterestsForm: View {
                     store.updateSettings { s in if s.interests.contains(t) { s.interests.removeAll { $0 == t } } else { s.interests.append(t) } }
                 }
                 .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
-            } header: { Text("Select all that you're interested in") } footer: {
-                Text("Suggestions come from a list of \(BookPicker.catalog.count) books built into Habiscus. They follow your interests, ratings and recent reading.")
+            } header: { Note("Select all that you're interested in") } footer: {
+                Note("Suggestions come from a list of \(BookPicker.catalog.count) books built into Habiscus. They follow your interests, ratings and recent reading.")
             }
             Section {
                 Toggle("Set a book goal", isOn: .init(get: { store.settings.bookGoal != nil }, set: { on in store.updateSettings { $0.bookGoal = on ? 3 : nil } }))

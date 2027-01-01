@@ -38,12 +38,13 @@ struct Critter: View {
     var size = 100.0
     /// Hops when its task is finished. Off for a creature that does something of its own instead.
     var hopsAwake = true
-    /// How far it is looking up, and how far down in the grass it is hiding, from 0 to 1. Nil for one that never hides.
-    var gaze = 0.0
+    /// Watching the top of the page, and how far down in the grass it is hiding, from 0 to 1. Nil for one that never hides.
+    var looksUp = false
     var duck: Double?
     /// Asleep with its eyes open.
     var peeping = false
     @State private var blinking = false
+    @State private var glance: Glance?
     @Environment(\.daypart) private var daypart
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -62,19 +63,19 @@ struct Critter: View {
         }
     }
 
-    private struct Pose { var y = 0.0, squash = 0.0, lean = 0.0 }
-    /// How each one moves: the water drop wobbles, the rock barely lifts, the aubergine springs up tall. Smaller when asleep.
-    private var reaction: (hop: Double, squash: Double, lean: Double) {
-        let m: (Double, Double, Double) = switch kind {
-        case .water: (11, 0.16, 0)
-        case .main: (7, 0.03, 13)
-        case .outdoor: (15, 0.05, 16)
-        case .diet: (13, 0.11, 7)
-        case .reading: (5, 0.02, 4)
-        case .photo: (20, -0.13, 3)
+    private struct Pose { var y = 0.0, lean = 0.0 }
+    /// How each one moves: the rock barely lifts, the acorn rocks, the aubergine jumps highest. Smaller when asleep.
+    private var reaction: (hop: Double, lean: Double) {
+        let m: (Double, Double) = switch kind {
+        case .water: (11, 6)
+        case .main: (7, 13)
+        case .outdoor: (15, 16)
+        case .diet: (13, 7)
+        case .reading: (5, 4)
+        case .photo: (20, 3)
         }
-        let k = awake ? 1 : 0.4
-        return (m.0 * k, m.1 * k, m.2 * k)
+        let k = awake || peeping ? 1 : 0.4
+        return (m.0 * k, m.1 * k)
     }
 
     /// One layer of the picture: "-grass", "" for the creature, or "-front" for the blades in front of its feet.
@@ -93,7 +94,6 @@ struct Critter: View {
             }
             creature
                 .scaleEffect(up || still ? 1 : 0.1, anchor: .init(x: 0.5, y: Self.feet)).opacity(up ? 1 : 0)
-                .scaleEffect(x: held && !still ? 0.95 : 1, y: held && !still ? 1.07 : 1, anchor: .bottom)
                 .rotationEffect(.degrees(still ? 0 : pull.width * 0.14), anchor: .top)
                 .offset(pull)
                 .offset(y: (duck ?? 0) * size * 0.8)
@@ -113,23 +113,17 @@ struct Critter: View {
         if lively && !still {
             picture
                 .phaseAnimator([false, true]) { v, full in
-                    v.scaleEffect(x: full ? 0.99 : 1, y: full ? 1.025 : 1, anchor: .init(x: 0.5, y: Self.feet))
+                    // Only the sway belongs to this animation. Without the first part, a creature that has just been laid out grows into place as slowly as it breathes.
+                    v.animation(nil, value: full).rotationEffect(.degrees(full ? 1.1 : -1.1), anchor: .init(x: 0.5, y: Self.feet))
                 } animation: { _ in .easeInOut(duration: awake ? 1.1 : 2.2) }
                 .keyframeAnimator(initialValue: Pose(), trigger: [nudge, awake && hopsAwake ? 1 : 0]) { v, p in
-                    v.scaleEffect(x: 1 + p.squash, y: 1 - p.squash, anchor: .init(x: 0.5, y: Self.feet))
-                        .rotationEffect(.degrees(p.lean), anchor: .init(x: 0.5, y: Self.feet)).offset(y: p.y)
+                    v.rotationEffect(.degrees(p.lean), anchor: .init(x: 0.5, y: Self.feet)).offset(y: p.y)
                 } keyframes: { _ in
                     let m = reaction
                     KeyframeTrack(\.y) {
                         LinearKeyframe(0, duration: 0.08)
                         SpringKeyframe(-m.hop, duration: 0.2)
                         SpringKeyframe(0, duration: 0.45, spring: .bouncy)
-                    }
-                    KeyframeTrack(\.squash) {
-                        CubicKeyframe(m.squash, duration: 0.08)
-                        CubicKeyframe(-m.squash, duration: 0.18)
-                        CubicKeyframe(m.squash * 0.7, duration: 0.16)
-                        SpringKeyframe(0, duration: 0.4, spring: .bouncy)
                     }
                     KeyframeTrack(\.lean) {
                         CubicKeyframe(-m.lean, duration: 0.14)
@@ -139,16 +133,23 @@ struct Critter: View {
                     }
                 }
                 .performs(act, as: kind, size: size)
-                .scaleEffect(x: 1 - gaze * 0.03, y: 1 + gaze * 0.08, anchor: .init(x: 0.5, y: Self.feet))
-                .rotation3DEffect(.degrees(gaze * 24), axis: (1, 0, 0), anchor: .init(x: 0.5, y: Self.feet), perspective: 0.4)
                 .task(id: act) {
                     blinking = false
-                    guard let b = act?.blink else { return }
+                    guard let b = act?.blink(kind) else { return }
                     if b.after > 0 { try? await Task.sleep(for: .seconds(b.after)) }
                     guard !Task.isCancelled else { return }
                     blinking = true
                     try? await Task.sleep(for: .seconds(b.lasting))
                     if !Task.isCancelled { blinking = false }
+                }
+                .task(id: act) {
+                    glance = nil
+                    guard let g = act?.glance else { return }
+                    if g.after > 0 { try? await Task.sleep(for: .seconds(g.after)) }
+                    guard !Task.isCancelled else { return }
+                    glance = g.way
+                    try? await Task.sleep(for: .seconds(g.lasting))
+                    if !Task.isCancelled { glance = nil }
                 }
         } else { picture }
     }
@@ -157,7 +158,12 @@ struct Critter: View {
     @ViewBuilder private var picture: some View {
         let open = peeping || awake != blinking
         if lively { // both at once, so eyes open and close in an instant instead of fading with the breathing
-            ZStack { layer("", awake: false).opacity(open ? 0 : 1); layer("", awake: true).opacity(open ? 1 : 0) }.animation(nil, value: open)
+            let way = looksUp ? .up : glance
+            ZStack {
+                layer("", awake: false).opacity(open ? 0 : 1); layer("", awake: true).opacity(open ? 1 : 0)
+                if open, let way { Image("\(kind.rawValue)-look-\(way.rawValue)\(onHill ? daypart.suffix : "")").resizable().scaledToFit().transition(.identity) }
+            }
+            .animation(nil, value: open).animation(nil, value: way)
         } else { layer("", awake: open) }
     }
 }
@@ -176,7 +182,7 @@ struct PlayfulCritter: View {
     var cue: Act?
     /// Has its own way of waking up when its task is finished, saved until you can see it.
     var performs = false
-    var gaze = 0.0
+    var looksUp = false
     var duck: Double?
     var peeping = false
     var onFinish: () -> Void = {}
@@ -195,14 +201,22 @@ struct PlayfulCritter: View {
     @State private var pull = CGSize.zero
     @State private var held = false
     @State private var dropped = Date.distantPast
+    /// Asleep, but woken for a moment by being touched.
+    @State private var stirred = false
+    @State private var stirs = 0
 
     var body: some View {
         Critter(kind: kind, awake: performs ? shown ?? awake : awake, lively: true, nudge: hops + nudge, onHill: onHill, grass: grass, shaded: onHill && !grass, pull: pull, held: held, up: up || sprout == nil,
-                act: act, size: size, hopsAwake: !performs, gaze: still || held ? 0 : gaze, duck: still ? duck.map { _ in 0 } : duck, peeping: peeping)
+                act: act, size: size, hopsAwake: !performs, looksUp: looksUp && !held, duck: still ? duck.map { _ in 0 } : duck, peeping: peeping || stirred)
             .overlay { if let burst { Burst(kind: kind, size: size, began: burst) } }
             .onGeometryChange(for: Bool.self) { $0.frame(in: .global).midY > 70 } action: { inView = $0 }
             .onChange(of: cue) { if let cue, !held, Date() > busy { act = cue } }
             .task(id: awake) { await wake() }
+            .task(id: stirs) { // dozes off again once it's left alone
+                guard stirred, !held else { return }
+                try? await Task.sleep(for: .seconds(2.2))
+                if !Task.isCancelled { stirred = false }
+            }
             .onAppear { if let sprout, !up { withAnimation(.spring(duration: 0.55, bounce: 0.4).delay(0.1 + Double(sprout) * 0.06)) { up = true } } }
             .frame(width: size, height: size)
             .contentShape(.rect.inset(by: size * 0.14))
@@ -211,12 +225,12 @@ struct PlayfulCritter: View {
                 poke()
             }
             .gesture(PickUp { move in
-                if !held { Feedback.voice(kind, awake ? .yelp : .sleepy) }
+                if !held { Feedback.lifted(kind); stirred = !awake; stirs += 1 }
                 withAnimation(still ? nil : .interactiveSpring) { held = true; pull = Self.stretch(move) }
             } onEnd: {
                 dropped = Date()
                 withAnimation(still ? nil : .spring(duration: 0.5, bounce: 0.5)) { held = false; pull = .zero }
-                hops += 1
+                hops += 1; stirs += 1
                 Feedback.land(kind)
             })
     }
@@ -245,8 +259,9 @@ struct PlayfulCritter: View {
     }
 
     func poke() {
-        hops += 1
-        Feedback.voice(kind, awake ? [.hello, .ask, .giggle].randomElement()! : .sleepy)
+        let line = Feedback.chat(kind, awake: awake || stirred)
+        if !awake, line != .sleepy, line != .murmur { stirred = true }
+        hops += 1; stirs += 1
     }
 
     /// Follows the finger closely at first, then resists, so a creature never goes further than 80 points.
@@ -349,7 +364,7 @@ struct Nobody: View {
         VStack(spacing: 4) {
             PlayfulCritter(kind: kind, awake: false, size: 110)
             Text(title).crayon(.title3).foregroundStyle(Palette.ink)
-            Text(text).font(.subheadline).foregroundStyle(Palette.soft).multilineTextAlignment(.center)
+            Note(text).font(.subheadline).foregroundStyle(Palette.soft).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.bottom, 12)
     }

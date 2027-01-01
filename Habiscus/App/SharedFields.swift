@@ -40,6 +40,10 @@ struct SoundFields: View {
             LabeledContent("Volume") { Slider(value: store.bind(\.volume), in: 0.1...1) { Text("Volume") } onEditingChanged: { if !$0 { Feedback.play(.wake) } } }
         }
         Toggle("Haptics", isOn: store.bind(\.haptics)).onChange(of: store.settings.haptics) { Feedback.play(.wake) }
+        if store.settings.haptics {
+            Segments("Haptic strength", selection: store.bind(\.hapticStrength), HapticStrength.allCases.map { ($0, $0.label) })
+                .onChange(of: store.settings.hapticStrength) { Feedback.sample() }
+        }
     }
 }
 
@@ -103,7 +107,7 @@ struct FoodGoalFields: View {
     var body: some View {
         let f = store.settings.food
         Picker("I want to", selection: goal) { Text("Lose weight").tag(Goal.lose); Text("Stay the same").tag(Goal.stay); Text("Gain weight").tag(Goal.gain) }
-        if f.own(.calories) != nil { Text("You set your own calories, so the goal doesn't change them.").font(.subheadline).foregroundStyle(Palette.soft) }
+        if f.own(.calories) != nil { Note("You set your own calories, so the goal doesn't change them.").font(.subheadline).foregroundStyle(Palette.soft) }
         else if f.deficit != 0 {
             Stepper(value: .init(get: { abs(f.deficit) }, set: { v in store.updateSettings { $0.food.deficit = f.deficit > 0 ? v : -v } }), in: 50...1000, step: 50) { Dial("", "\(abs(f.deficit))", "cal \(f.deficit > 0 ? "under" : "over") what I burn") }
         }

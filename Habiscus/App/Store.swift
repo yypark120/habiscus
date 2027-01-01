@@ -123,6 +123,7 @@ final class Store {
         write(settings, root.appending(path: "settings.json"))
         if settings.inBackups != before.inBackups { markAll() }
         applyFeedback()
+        if settings.rolloverHour != before.rolloverHour { refreshDay() }
         if settings.goals != before.goals, days[today] != nil { update(today) { $0.goals = settings.goals } }
         Notifier.reschedule(self)
     }
@@ -172,6 +173,7 @@ final class Store {
     private func applyFeedback() {
         Feedback.sounds = settings.sounds
         Feedback.haptics = settings.haptics
+        Feedback.strength = settings.hapticStrength
         Feedback.voices = settings.voices
         Feedback.volume = Float(settings.volume)
     }

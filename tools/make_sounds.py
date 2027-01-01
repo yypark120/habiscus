@@ -1,18 +1,11 @@
 """Synthesizes Habiscus's sounds from scratch, as 48 kHz, 24-bit files. Run: python3 tools/make_sounds.py"""
-import math, random, wave, os
+import math, random, wave, os, sys
 from multiprocessing import Pool
 R = 48000
 OUT = os.path.join(os.path.dirname(__file__), "..", "Habiscus", "Sounds")
 random.seed(7)
 
 def buf(sec): return [0.0] * int(R * sec)
-def mallet(b, t, f, amp=0.5, decay=6.0):
-    """Soft wooden bar: a fundamental plus a quickly fading 4th partial."""
-    s = int(t * R)
-    for i in range(s, len(b)):
-        x = (i - s) / R
-        env = min(1, x / 0.004) * math.exp(-decay * x)
-        b[i] += amp * env * (math.sin(2*math.pi*f*x) + 0.22*math.exp(-22*x)*math.sin(2*math.pi*f*3.93*x))
 def drop(b, t, f0, f1, amp=0.5, d=0.13):
     s, ph = int(t * R), 0.0
     for i in range(s, min(len(b), s + int(d * 3 * R))):
@@ -79,12 +72,13 @@ def app_sounds():
     save("tap", tap("bubble"))
     save("back", tap("moss"))
     b = buf(0.5); drop(b, 0, 420, 980); drop(b, 0.11, 520, 1250, 0.35, 0.09); save("drop", b)
-    b = buf(0.9); rustle(b, 0, 0.28); mallet(b, 0.08, 587.3, 0.4, 7); mallet(b, 0.19, 880, 0.45, 6); save("wake", b)
     b = buf(0.5); rustle(b, 0, 0.45, 0.3); save("rustle", b)
-    b = buf(2.4)
-    for i, f in enumerate([523.25, 659.25, 783.99, 987.77, 1174.66]): mallet(b, 0.13 * i, f, 0.4, 3.2)
-    mallet(b, 0.78, 1046.5, 0.4, 2.2); mallet(b, 0.78, 523.25, 0.35, 2.2); save("bloom", b)
-    b = buf(1.3); mallet(b, 0, 659.25, 0.45, 5); mallet(b, 0.16, 987.77, 0.4, 4); drop(b, 0.34, 700, 1300, 0.12, 0.07); save("nudge", b, bits=16) # iOS plays this one for reminders
+    b = buf(1.1) # the button's bubble, climbing
+    for i in range(5): pop(b, .13 * i, 430 * 1.16 ** i, 690 * 1.16 ** i, .36 + .03 * i, .024)
+    pop(b, .78, 430, 690, .45, .034); pop(b, .8, 860, 1380, .4, .034); save("bloom", b)
+    b = buf(0.9)
+    for t in (0, .42): pop(b, t, 430, 690, .5, .03); pop(b, t + .13, 570, 920, .5, .03)
+    save("nudge", b, bits=16) # iOS plays this one for reminders
 
 # Creature voices. Each one sounds like what it's made of, so you can tell them apart with your eyes shut.
 def blank(sec): return [0.0] * int(R * (sec + 0.03))
@@ -202,6 +196,32 @@ cast("photo", squeak, .14, hello=(.36, [(0, .13, [640, 900]), (.17, .17, [940, 6
      giggle=(.54, [(0, .09, [740, 930]), (.11, .08, [920, 760], .8), (.21, .09, [790, 990]), (.32, .08, [980, 810], .8), (.42, .1, [840, 1100])]),
      yelp=(.36, [(0, .34, [720, 1450, 1250], 1, .6)]), sleepy=(1, [(0, .42, [560, 630], .7), (.5, .46, [610, 440], .55)]))
 
+# More to say when tapped (hey, hum, chatter, trill), when tapped asleep (murmur) and when picked up (whoa).
+cast("water", bubble, .16, hey=(.3, [(0, 310, 2.7, .24)]), hum=(.95, [(0, 520, 1.5, .13, .9), (.23, 660, 1.5, .13, .9), (.46, 590, 1.5, .13, .9), (.69, 790, 1.7, .2)]),
+     chatter=(.72, [(0, 380, 1.4, .08), (.1, 610, 1.7, .06, .8), (.16, 450, 1.6, .07), (.32, 720, 2, .07), (.4, 520, 1.5, .07, .8), (.55, 880, 1.4, .05, .7), (.61, 620, 2.3, .1)]),
+     trill=(.46, [(.05 * i, 400 * 1.2 ** i, 1.6, .055, .6 + .06 * i) for i in range(6)] + [(.32, 1150, 1.5, .12)]),
+     murmur=(.95, [(0, 250, 1.25, .18, .8), (.27, 300, 1.2, .14, .55), (.62, 235, 1.2, .26, .7)]), whoa=(.5, [(0, 360, 3.2, .18), (.17, 620, 2.6, .15), (.33, 1100, .5, .15, .8)]))
+cast("main", knock, .12, hey=(.35, [(0, 500, 1, 14)]), hum=(1.1, [(.19 * i, f, .9) for i, f in enumerate([430, 540, 645, 540, 720])]),
+     chatter=(.9, [(t, f, a) for t, f, a in ((0, 520, 1), (.15, 440, .7), (.23, 440, .7), (.31, 480, .8), (.46, 440, .9), (.7, 560, .9), (.83, 620, 1))]),
+     trill=(.55, [(.036 * i, 590 + 9 * i, .5 + .055 * i, 36) for i in range(10)]),
+     murmur=(.95, [(0, 310, .7, 18), (.2, 300, .45, 18), (.62, 270, .7, 16)]), whoa=(.55, [(0, 800, 1, 26), (.07, 660, .9, 26), (.16, 540, .9, 24), (.28, 430, 1, 20)]))
+cast("outdoor", whistle, .2, hey=(.24, [(0, .2, [2600, 3900, 3300])]), hum=(1, [(0, .26, [2500, 2900], .8), (.28, .24, [2900, 2650], .8), (.56, .4, [2650, 3350, 3200], 1, (11, .02))]),
+     chatter=(.78, [(0, .05, [3300, 2700]), (.08, .05, [3300, 2700]), (.17, .09, [2500, 3700]), (.33, .05, [3500, 2900]), (.41, .05, [3500, 2900]), (.52, .2, [3000, 3900, 2800])]),
+     trill=(.66, [(0, .62, [3800, 1900, 1800, 3000], 1, (13, .09))]),
+     murmur=(.9, [(0, .2, [2150, 2000], .7), (.26, .16, [2250, 2100], .5), (.5, .36, [2050, 1650], .6)]), whoa=(.5, [(0, .42, [4700, 3600, 1700], 1, (20, .03))]))
+cast("diet", mwop, .1, hey=(.28, [(0, .26, [260, 205], [.2, 1, .1])]), hum=(1.15, [(0, .3, [196, 200], [0, .25, .05], .9), (.3, .3, [247, 245], [.05, .3, .05], .9), (.6, .5, [294, 262, 247], [.05, .5, 0], 1, .6)]),
+     chatter=(.86, [(0, .1, [220, 240], [.1, .9, .2]), (.13, .1, [245, 210], [.1, .7, .2], .9), (.28, .16, [205, 290], [.1, 1, .3]), (.5, .1, [270, 240], [.1, .8, .1], .9), (.63, .2, [235, 190], [.2, 1, 0])]),
+     trill=(.66, [(0, .62, [190, 330, 390], [.1, .9, .4, 1, .4, 1, .3, 1, .2])]),
+     murmur=(1, [(0, .34, [170, 160], [0, .4, 0], .8), (.42, .54, [155, 175, 125], [0, .6, .2, 0], .7)]), whoa=(.56, [(0, .52, [300, 440, 210], [.3, 1, 1, .3], 1, 1)]))
+cast("reading", grind, .1, hey=(.24, [(0, .2, [150, 95], 1, 120)]), hum=(1.1, [(0, .3, [90, 92], .8, 30), (.34, .3, [110, 112], .85, 30), (.68, .38, [124, 98], .9, 30)]),
+     chatter=(.84, [(0, .09, [120, 110]), (.13, .08, [100, 120], .9), (.28, .16, [110, 150]), (.5, .08, [140, 120], .9), (.62, .18, [130, 85])]),
+     trill=(.56, [(.075 * i, .06, [95 + 13 * i, 105 + 13 * i], .65 + .06 * i, 110) for i in range(7)]),
+     murmur=(1, [(0, .36, [80, 72], .8, 24), (.5, .44, [76, 88, 66], .7, 24)]), whoa=(.5, [(0, .14, [110, 200], 1, 120), (.16, .3, [220, 120], 1, 130)]))
+cast("photo", squeak, .14, hey=(.22, [(0, .18, [700, 1180])]), hum=(1, [(0, .24, [660, 700], .8, .5), (.28, .24, [830, 800], .8, .5), (.56, .38, [750, 990, 940], .9, .5)]),
+     chatter=(.8, [(0, .08, [900, 760]), (.11, .07, [780, 900], .9), (.24, .14, [700, 1050]), (.45, .07, [980, 860], .9), (.56, .2, [860, 1120, 700])]),
+     trill=(.52, [(.07 * i, .055, [700 + 75 * i, 820 + 75 * i], .6 + .07 * i, .6) for i in range(7)]),
+     murmur=(.95, [(0, .3, [580, 520], .65, .7), (.4, .5, [500, 600, 430], .55, .7)]), whoa=(.5, [(0, .15, [760, 1400]), (.17, .28, [1380, 700, 820], 1, .7)]))
+
 # Said as a task is finished, in time with Act.steps in Acts.swift.
 cast("water", mixed, .16, cheer=(1.15, [(bubble, 0, 340, .8, .12, .5), (bubble, .2, 420, 3.2, .2, .7), (splash, .6, .42, .9), (bubble, .72, 620, 1.9, .07, .6), (bubble, .84, 860, 1.9, .06, .5), (bubble, .98, 740, 2, .07, .35)]))
 cast("main", mixed, .12, cheer=(1.4, [(knock, .17, 400, .8), (knock, .54, 450, .85), (knock, .91, 505, .9), (knock, 1.05, 680, 1, 16), (knock, 1.05, 1010, .5, 18)]))
@@ -212,4 +232,8 @@ cast("photo", mixed, .14, cheer=(.9, [(squeak, .04, .2, [620, 1000], .8), (shutt
 
 if __name__ == "__main__":
     with Pool(4) as pool:
-        a = pool.apply_async(app_sounds); pool.map(perform, CAST, 1); a.get()
+        # Names after the command make just those, such as "hum water-hey". With none it makes everything.
+        want = sys.argv[1:]
+        a = None if want else pool.apply_async(app_sounds)
+        pool.map(perform, [n for n in CAST if not want or n in want or n.split("-")[1] in want], 1)
+        if a: a.get()

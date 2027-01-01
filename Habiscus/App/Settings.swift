@@ -7,7 +7,7 @@ struct SettingsView: View {
     @State private var resetting = false
     @State private var erasing = false
 
-    private func setUpAgain() { withAnimation(.smooth(duration: 0.5)) { router.setup = true } }
+    private func setUpAgain() { router.setup = true }
 
     var body: some View {
         NavigationStack {
@@ -69,7 +69,7 @@ struct ChallengeForm: View {
             Section {
                 StartDatePicker()
                 MissRulePicker()
-                Picker("New day starts at", selection: store.bind(\.rolloverHour)) { ForEach(0..<6) { Text($0 == 0 ? "Midnight" : "\($0) AM").tag($0) } }
+                DayStartPicker()
             }
         }
         .formPage().snug().navigationTitle("Challenge").navigationBarTitleDisplayMode(.inline)
@@ -104,12 +104,12 @@ struct PrivacyForm: View {
     var body: some View {
         Form {
             Section { Toggle("Include in iPhone backups", isOn: store.bind(\.inBackups)) } footer: {
-                Text("Nothing you log is uploaded. Habiscus only goes online for menus from dining.umich.edu. With backups off, losing this iPhone means losing your log.")
+                Note("Nothing you log is uploaded. Habiscus only goes online for menus from dining.umich.edu. With backups off, losing this iPhone means losing your log.")
             }
             Section {
                 if let d = Store.signingExpires { LabeledContent("Reinstall by", value: d.formatted(date: .abbreviated, time: .shortened)) }
             } footer: {
-                Text("Deleting the app deletes your days and photos. You can copy them out in the Files app, under On My iPhone.")
+                Note("Deleting the app deletes your days and photos. You can copy them out in the Files app, under On My iPhone.")
             }
         }
         .formPage().snug().navigationTitle("Privacy and backups").navigationBarTitleDisplayMode(.inline)
@@ -136,6 +136,14 @@ struct StartDatePicker: View {
                 s.starts.append(Day.key(for: d))
             }
         }), displayedComponents: .date)
+    }
+}
+
+/// The hour one day ends and the next begins.
+struct DayStartPicker: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        Picker("New day starts at", selection: store.bind(\.rolloverHour)) { ForEach(0..<6) { Text($0 == 0 ? "Midnight" : "\($0) AM").tag($0) } }
     }
 }
 
@@ -307,7 +315,7 @@ struct PickingForm: View {
                     store.updateSettings { $0.skipFocuses = WorkoutPicker.choices.filter { $0 == f ? !s.skipFocuses.contains(f) : s.skipFocuses.contains($0) } }
                 }
                 .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
-            } header: { Text("Kinds of workout") } footer: { Text("Used for easy days, swaps and Pick for me.") }
+            } header: { Text("Kinds of workout") } footer: { Note("Used for easy days, swaps and Pick for me.") }
             WordList(title: "Never pick", prompt: "Squat, press…", words: store.bind(\.avoidExercises), lowercase: true, footer: "Skips exercises with these words. Your own routines aren't changed.")
         }
         .formPage().snug().navigationTitle("What Habiscus can pick").navigationBarTitleDisplayMode(.inline)

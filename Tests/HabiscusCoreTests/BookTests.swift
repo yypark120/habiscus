@@ -15,7 +15,7 @@ final class BookTests: XCTestCase {
         let titles = BookPicker.catalog.map(\.title)
         XCTAssertEqual(Set(titles).count, titles.count)
         for b in BookPicker.catalog { XCTAssertFalse(b.topics.isEmpty); if let c = b.counter { XCTAssertTrue(titles.contains(c), c) } }
-        for t in Topic.allCases { XCTAssertGreaterThanOrEqual(BookPicker.catalog.filter { $0.topics[0] == t }.count, 3, t.rawValue) }
+        for t in Topic.allCases { XCTAssertGreaterThanOrEqual(BookPicker.catalog.filter { $0.topics[0] == t }.count, 30, t.rawValue) }
     }
     func testInterestsLead() {
         let p = similar([.design, .nature])

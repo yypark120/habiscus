@@ -34,8 +34,8 @@ struct FoodPlanForm: View {
                 NavigationLink("Weight and height") { BodyForm() }
                 NavigationLink("Numbers and targets") { NumbersForm() }
             } header: { Text("Estimate based on your info") } footer: {
-                if t.holding && t.calories == t.burn && (f.deficit > 0 || f.own(.calories) != nil) { Text("Your weight is already low for your height, so this won't go below what you burn.") }
-                else if t.floored { Text("Raised to your estimated resting burn.") }
+                if t.holding && t.calories == t.burn && (f.deficit > 0 || f.own(.calories) != nil) { Note("Your weight is already low for your height, so this won't go below what you burn.") }
+                else if t.floored { Note("Raised to your estimated resting burn.") }
             }
             Section { FoodGoalFields() }
             Section {
@@ -128,7 +128,7 @@ struct DietsForm: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(d.label).foregroundStyle(Palette.ink)
-                                if let t = d.detail { Text(t).font(.subheadline).foregroundStyle(Palette.soft) }
+                                if let t = d.detail { Note(t).font(.subheadline).foregroundStyle(Palette.soft) }
                             }
                             Spacer()
                             Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Palette.moss : Palette.soft)
@@ -138,7 +138,7 @@ struct DietsForm: View {
                     .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             } footer: {
-                Text("Based on Michigan Dining's labels, allergen lists and dish names. Habiscus can't check certification or cross-contact, so ask the staff if it matters for your faith or an allergy.")
+                Note("Based on Michigan Dining's labels, allergen lists and dish names. Habiscus can't check certification or cross-contact, so ask the staff if it matters for your faith or an allergy.")
             }
         }
         .formPage().snug().moreBelow().navigationTitle("Diets").navigationBarTitleDisplayMode(.inline)
@@ -158,7 +158,7 @@ struct NumbersForm: View {
                     store.updateSettings { s in s.food.track = Nutrient.allCases.filter { $0 == n ? !on.contains(n) : on.contains($0) } }
                 }
                 .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
-            } header: { Text("Show") } footer: { Text("Turn them all off to log food without any numbers.") }
+            } header: { Text("Show") } footer: { Note("Turn them all off to log food without any numbers.") }
             if !store.settings.food.track.isEmpty {
                 Section {
                     ForEach(store.settings.food.track) { n in
@@ -170,7 +170,7 @@ struct NumbersForm: View {
                     if !store.settings.food.own.isEmpty { Button("Back to automatic") { store.updateSettings { $0.food.own = [:] } } }
                 } header: { Text("Daily targets") } footer: {
                     let apart = t.sumOfParts - t.calories
-                    Text((abs(apart) > 60 ? "Protein, carbs and fat add up to \(t.sumOfParts) cal, which is \(abs(apart)) \(apart > 0 ? "over" : "under") your calories." : "")
+                    Note((abs(apart) > 60 ? "Protein, carbs and fat add up to \(t.sumOfParts) cal, which is \(abs(apart)) \(apart > 0 ? "over" : "under") your calories." : "")
                          + (t.floored ? "\(abs(apart) > 60 ? " " : "")Calories stay at or above \(t.resting), your estimated resting burn." : ""))
                 }
             }

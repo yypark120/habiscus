@@ -6,7 +6,7 @@ import Metal
 import simd
 
 typealias V = SIMD3<Float>
-struct Params { var w: Int32 = 0, h: Int32 = 0, kind: Int32 = 0, asleep: Int32 = 0, night: Int32 = 0, spp: Int32 = 0, seed: Int32 = 0, backdrop: Int32 = 0; var tris: Float = 0; var layer: Int32 = 0 }
+struct Params { var w: Int32 = 0, h: Int32 = 0, kind: Int32 = 0, asleep: Int32 = 0, night: Int32 = 0, spp: Int32 = 0, seed: Int32 = 0, backdrop: Int32 = 0; var tris: Float = 0; var layer: Int32 = 0; var look: Int32 = 0; var near: Int32 = 0 }
 struct RNG { var s: UInt64; mutating func f(_ a: Float = 0, _ b: Float = 1) -> Float { s = s &* 6364136223846793005 &+ 1442695040888963407; return a + (b - a) * Float((s >> 33) & 0xFFFFFF) / Float(0xFFFFFF) } }
 func lin(_ h: UInt32) -> V { let c = V(Float(h >> 16 & 255), Float(h >> 8 & 255), Float(h & 255)) / 255; return V(pow(c.x, 2.2), pow(c.y, 2.2), pow(c.z, 2.2)) }
 
@@ -83,6 +83,14 @@ func render(_ p0: Params, _ mesh: Mesh, samples: Int) -> CGImage {
 }
 func save(_ i: CGImage, _ path: String) { try! NSBitmapImageRep(cgImage: i).representation(using: path.hasSuffix("jpg") ? .jpeg : .png, properties: [.compressionFactor: 0.9])!.write(to: URL(fileURLWithPath: path)) }
 func canvas(_ w: Int, _ h: Int, _ draw: (CGContext) -> Void) -> CGImage { let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!; c.interpolationQuality = .high; draw(c); return c.makeImage()! }
+/// The second picture, clear wherever it is the same as the first.
+func changed(_ a: CGImage, _ b: CGImage) -> CGImage {
+    let w = a.width, h = a.height
+    func bytes(_ i: CGImage) -> [UInt8] { let d = i.dataProvider!.data! as Data; return [UInt8](d) }
+    let p = bytes(a); var q = bytes(b)
+    for i in 0..<(w * h) where (0..<4).allSatisfy({ abs(Int(p[i * 4 + $0]) - Int(q[i * 4 + $0])) < 3 }) { for k in 0..<4 { q[i * 4 + k] = 0 } }
+    return CGContext(data: &q, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+}
 let assets = "Habiscus/Assets.xcassets"
 /// Morning and evening are separate images. Midday and night share one that switches with light and dark mode.
 func store(_ name: String, _ i: [Int: CGImage], _ ext: String) {
@@ -115,6 +123,18 @@ func store(_ name: String, _ day: CGImage, _ night: CGImage, _ ext: String) {
         }; print(name, Int(Date().timeIntervalSince(t0)), "s") }
         save(canvas(1680, all.count * 280) { c in for (r, row) in all.enumerated() { c.setFillColor((times[r / 2] == 1 ? NSColor(srgbRed: 0.10, green: 0.21, blue: 0.20, alpha: 1) : NSColor(srgbRed: 0.47, green: 0.64, blue: 0.29, alpha: 1)).cgColor); c.fill(.init(x: 0, y: (all.count - 1 - r) * 280, width: 1680, height: 280))
             for (i, im) in row.enumerated() { c.draw(im, in: .init(x: i / 3 * 280, y: (all.count - 1 - r) * 280, width: 280, height: 280)) } } }, "build/cast.png")
+    }
+    // Eyes looking left, right and up: only the pixels that differ from the creature looking ahead, to lay over it.
+    if part == "all" || part == "eyes" {
+        for (k, name) in kinds.enumerated() where only == nil || only == name {
+            let m = tuft(k, asleep: false)
+            func eyes(_ n: Int, _ look: Int) -> CGImage { render(Params(w: 480, h: 480, kind: Int32(k), night: Int32(n), layer: 2, look: Int32(look), near: 1), m, samples: 320) }
+            let ahead = Dictionary(uniqueKeysWithValues: times.map { ($0, eyes($0, 0)) })
+            for (way, side) in ["left", "right", "up"].enumerated() {
+                store("\(name)-look-\(side)", Dictionary(uniqueKeysWithValues: times.map { ($0, changed(ahead[$0]!, eyes($0, way + 1))) }), "png")
+            }
+            print("eyes", name, Int(Date().timeIntervalSince(t0)), "s")
+        }
     }
     if part == "all" || part == "hill" {
         let m = hill(), w = Int32(1290 * max(q, 0.5)), h = Int32(1524 * max(q, 0.5))

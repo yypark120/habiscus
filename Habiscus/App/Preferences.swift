@@ -13,7 +13,7 @@ struct BodyForm: View {
                 }
             } footer: {
                 if let g = store.settings.goalWeight, g * 703 / (store.settings.heightIn * store.settings.heightIn) < 18.5 {
-                    Text("This is under a BMI of 18.5, which counts as underweight for most adults. Talk to a doctor before aiming for it.")
+                    Note("This is under a BMI of 18.5, which counts as underweight for most adults. Talk to a doctor before aiming for it.")
                 } else if store.settings.goalWeight != nil { Text("Doesn't change your calories.") }
             }
             HealthSection("Calorie and protein targets are estimates, not medical advice.")
@@ -65,7 +65,7 @@ struct TodayCardsForm: View {
                     ForEach(s.shownTools) { t in row(t.label, needed: s.isNeeded(t)) { $0.hide(t) } }
                         .onMove { from, to in store.updateSettings { var t = $0.shownTools; t.move(fromOffsets: from, toOffset: to); $0.tools = t } }
                     ForEach(QuickTool.allCases.filter { !s.shownTools.contains($0) }) { t in hidden(t.label) { $0.show(t) } }
-                } header: { Text("Quick tools") } footer: { Text("To hide something needed, turn its task off in Daily goals.") }
+                } header: { Text("Quick tools") } footer: { Note("To hide something needed, turn its task off in Daily goals.") }
             }
         }
         .environment(\.editMode, .constant(.active))
@@ -116,7 +116,7 @@ struct RemindersForm: View {
                     let r = store.settings.reminders[i]
                     NavigationLink { ReminderForm(i: i) } label: { LabeledContent(Reminder.label(r.kind), value: r.on ? summary(r) : "Off") }
                 }
-            } footer: { Text("Habits have their own reminders, in Habits.") }
+            } footer: { Note("Habits have their own reminders, in Habits.") }
         }
         .formPage().snug().navigationTitle("Reminders").navigationBarTitleDisplayMode(.inline)
     }

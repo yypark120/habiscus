@@ -90,7 +90,7 @@ struct OnboardingView: View {
             Button {
                 guard step == .settings else { return go(step.rawValue + 1) }
                 Feedback.play(.bloom)
-                withAnimation(.smooth(duration: 0.7)) { store.updateSettings { $0.onboarded = true }; router.tab = .today; router.setup = false }
+                store.updateSettings { $0.onboarded = true }; router.tab = .today; router.setup = false
                 Task { await Notifier.ask() }
             } label: { Text(step == .settings ? "Start" : "Next").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6) }
             .buttonStyle(MainButton())
@@ -104,6 +104,7 @@ struct OnboardingView: View {
         switch step {
         case .hello:
             Section { LookPicker(full: false) }
+            Credit()
         case .today:
             Section {
                 WaterGoalStepper()
@@ -139,9 +140,8 @@ struct OnboardingView: View {
         case .journey:
             Section {
                 StartDatePicker()
+                DayStartPicker()
                 MissRulePicker()
-            } footer: {
-                Text("Days end at \(s.rolloverHour == 0 ? "midnight" : "\(s.rolloverHour) AM").")
             }
             Section {
                 Toggle("Progress photos", isOn: store.daily(.photo))

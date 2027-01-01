@@ -3,9 +3,9 @@
 #include <metal_raytracing>
 using namespace metal; using namespace raytracing;
 
-struct Params { int w, h, kind, asleep, night, spp, seed, backdrop; float tris; int layer; }; // layer: 0 whole picture, 1 grass and shadow, 2 creature alone, 3 grass in front of the creature
+struct Params { int w, h, kind, asleep, night, spp, seed, backdrop; float tris; int layer; int look; int near; }; // near: only the pixels around the eyes. layer: 0 whole picture, 1 grass and shadow, 2 creature alone, 3 grass in front of the creature
 struct Hit { float t; float3 p, n, alb; float rough, sss, spec; int what; }; // what: 0 none 1 creature 2 grass 3 ground
-struct Ctx { int kind; bool asleep; float3 eye[2]; };
+struct Ctx { int kind; bool asleep; int look; float3 eye[2]; };
 
 static uint pcg(thread uint& s) { s = s * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
 static float rnd(thread uint& s) { return float(pcg(s) >> 8) / 16777216.0; }
@@ -121,7 +121,7 @@ static void skin(float3 w, thread const Ctx& c, int mat, thread Hit& h) {
     if (mat == 2) { a = srgb(0x6A4526)*(.6+.8*fbm(p*float3(14,4,14))); h.sss = 0; h.rough = .8; }
     if (mat == 5) { a = mix(srgb(0xD21F52), srgb(0xF4557C), soft*.9); a *= .9+.2*vn(p*30); h.rough = .4; }
     if (mat == 6) { a = srgb(0xFFC9B8); h.rough = .4; } if (mat == 7) { a = srgb(0xFFCB1E)*(.85+.3*fine); h.rough = .6; } if (mat == 8) { a = srgb(0xC4123E); h.rough = .35; }
-    if (mat == 3 || mat == 13) { float3 e = c.eye[mat == 13]; float3 g = normalize(float3(mat == 13 ? .10 : -.10, .05, 1)); float k = dot(normalize(p - e), g); a = mix(float3(.86,.85,.80), float3(.004), smoothstep(.845,.865,k)); h.sss = 0; h.rough = .06; }
+    if (mat == 3 || mat == 13) { float3 e = c.eye[mat == 13]; float3 g = normalize(float3((mat == 13 ? .10 : -.10) + (c.look == 1 ? -.42 : c.look == 2 ? .42 : 0), c.look == 3 ? .5 : .05, 1)); float k = dot(normalize(p - e), g); a = mix(float3(.86,.85,.80), float3(.004), smoothstep(.845,.865,k)); h.sss = 0; h.rough = .06; }
     if (mat == 4) { a *= .10; h.sss = 0; }
     h.alb = clamp(a, .002, .92);
 }
@@ -166,9 +166,11 @@ static float3 distance_view(float2 uv, int n) {
 kernel void render(constant Params& P [[buffer(0)]], device float4* acc [[buffer(1)]], primitive_acceleration_structure as [[buffer(2)]],
                    device const packed_float3* vb [[buffer(3)]], device const packed_float3* cb [[buffer(4)]], uint2 g [[thread_position_in_grid]]) {
     uint s = (g.x + g.y*P.w)*9781u + P.seed*6271u + 77u; pcg(s); pcg(s);
-    Ctx c; c.kind = P.backdrop ? -1 : P.kind; c.asleep = P.asleep; int n = P.night; bool tris = P.tris > 0, ground = !P.backdrop;
+    Ctx c; c.kind = P.backdrop ? -1 : P.kind; c.asleep = P.asleep; c.look = P.look; int n = P.night; bool tris = P.tris > 0, ground = !P.backdrop;
     if (c.kind >= 0) { const float ex[6] = { .25,.27,.19,.27,.24,.215 }, ey[6] = { .98,.79,1.37,.94,.86,1.14 };
         for (int i = 0; i < 2; i++) { float3 p = float3(i ? ex[c.kind] : -ex[c.kind], ey[c.kind] + (i ? .012 : 0), 1.2); int m; for (int k = 0; k < 60; k++) p.z -= torso(p, c.kind, m)*.8; c.eye[i] = p - float3(0,0,.045); } }
+    if (P.near) { float2 q = (float2(g)/float2(P.w, P.h)*2 - 1)*1.42, m = float2(c.eye[1].x, -((c.eye[1].y - .98)*cos(.28) - c.eye[1].z*sin(.28))); // where the eyes land in the picture
+        if (abs(q.x) > m.x + .2 || abs(q.y - m.y) > .2) return; }
     float3 sun = sunDir(n), E = sunCol(n); float4 sum = 0;
     for (int it = 0; it < P.spp; it++) {
         float2 uv = (float2(g) + float2(rnd(s), rnd(s))) / float2(P.w, P.h); ray r;

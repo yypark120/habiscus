@@ -122,7 +122,7 @@ struct MealSheet: View {
                     .disabled(guessing)
                 }
             }
-            if let note { Text(note).font(.subheadline).foregroundStyle(Palette.soft) }
+            if let note { Note(note).font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(m.parts ?? []) { p in
                 PortionRow(portion: .init(get: { m.parts?.first { $0.id == p.id } ?? p }, set: { new in
                     guard var parts = m.parts, let i = parts.firstIndex(where: { $0.id == p.id }), parts[i] != new else { return }
@@ -139,7 +139,7 @@ struct MealSheet: View {
             }
             Button("Add a food from the list", systemImage: "plus") { finding = Find() }
         } header: { Text("What's on the plate") } footer: {
-            if m.parts != nil { Text("Weights from a photo are often off by a third or more, and it can't see oil or butter. Tap a food to fix it.") }
+            if m.parts != nil { Note("Weights from a photo are often off by a third or more, and it can't see oil or butter. Tap a food to fix it.") }
         }
     }
 
