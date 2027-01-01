@@ -18,7 +18,7 @@ struct BodyForm: View {
             }
             HealthSection("Calorie and protein targets are estimates, not medical advice.")
         }
-        .formPage().snug().navigationTitle("Weight and height").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Weight and height")
     }
 }
 
@@ -69,7 +69,7 @@ struct TodayCardsForm: View {
             }
         }
         .environment(\.editMode, .constant(.active))
-        .formPage().snug().navigationTitle("Cards on Today").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Cards on Today")
     }
 
     private func row(_ label: String, needed: Bool, hide: @escaping (inout AppSettings) -> Void) -> some View {
@@ -103,7 +103,7 @@ struct MoodForm: View {
             } footer: { Text("Also used in the mood reminder.") }
             HealthSection("The mood check-in is a diary, not a screening.")
         }
-        .formPage().snug().navigationTitle("Mood words").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Mood words")
     }
 }
 
@@ -118,7 +118,7 @@ struct RemindersForm: View {
                 }
             } footer: { Note("Habits have their own reminders, in Habits.") }
         }
-        .formPage().snug().navigationTitle("Reminders").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Reminders")
     }
     private func summary(_ r: Reminder) -> String {
         let t = r.times.count == 1 ? Day.at(minutes: r.times[0], on: store.today).formatted(date: .omitted, time: .shortened) : "\(r.times.count) times"

@@ -57,6 +57,7 @@ enum Demo {
         if let c = value("-case") { s.updateSettings { change(&$0, c) } }
         if let t = value("-tab").flatMap(Router.Tab.init) { Router.shared.tab = t }
         if value("-sheet") == "meal" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .meal(s.today) } }
+        if let slot = (["progress": .progress, "outfit": .outfit] as [String: Store.PhotoSlot])[value("-sheet") ?? ""] { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .photo(slot, s.today) } }
         if value("-sheet") == "habits" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.sheet = .habits } }
         if value("-to") == "habits" { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.openHabits() } }
         if let k = value("-open").flatMap(Reminder.Kind.init) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Router.shared.open(k) } }

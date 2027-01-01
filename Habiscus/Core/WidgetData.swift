@@ -35,8 +35,9 @@ struct WidgetData: Codable, Equatable {
         return all[(day + calendar.component(.hour, from: date) / 2) % all.count]
     }
 
-    /// When to draw the widgets again: every even hour for a new creature, and when a new day begins.
-    func moments(from now: Date, hours: Int = 48, calendar: Calendar = .current) -> [Date] {
+    /// When to draw the widgets again: every hour for the light and the creature, and when a new day begins. iOS turns down
+    /// a widget whose saved pictures add up to too much, so this covers a day, and iOS asks again at the end of it.
+    func moments(from now: Date, hours: Int = 24, calendar: Calendar = .current) -> [Date] {
         let end = now + Double(hours) * 3600
         var out = [now], t = now
         while let next = calendar.nextDate(after: t, matching: DateComponents(minute: 0), matchingPolicy: .nextTime), next < end {

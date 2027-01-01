@@ -22,15 +22,41 @@ enum Guesser {
         }
     }
 
+    /// False on a phone that can't run the model, whatever its settings.
+    static var possible: Bool {
+        guard #available(iOS 27.0, *) else { return false }
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return SystemLanguageModel.default.availability != .unavailable(.deviceNotEligible)
+        #endif
+    }
+
     static func guess(_ image: UIImage, hint: String) async throws -> [Portion] {
-        guard #available(iOS 27.0, *) else { return [] }
-        // Upright and no bigger than the model needs.
+        guard #available(iOS 27.0, *), let cg = small(image) else { return [] }
+        return try await PhotoGuess.guess(cg, hint: hint, table: Foods.table)
+    }
+
+    /// Looks up what someone typed, going by the photo for how much. Works without a photo, on phones that can't guess, and with guessing off.
+    static func read(_ text: String, image: UIImage?, guessing: Bool) async -> (parts: [Portion], missed: [String]) {
+        let typed = await Task.detached { TypedFood.read(text, in: Foods.table) }.value
+        var hits: [(TypedFood, USDAFood)] = [], missed: [String] = []
+        for t in typed.prefix(12) {
+            if let f = Foods.table.search(t.name, limit: 1).first { hits.append((t, f)) } else { missed.append(t.name) }
+        }
+        var seen: [Int: Double] = [:]
+        if #available(iOS 27.0, *), guessing, let image, PhotoGuess.ready, hits.contains(where: { $0.0.grams == nil }), let cg = small(image) {
+            seen = (try? await PhotoGuess.weigh(hits.map { ($0.0.name, $0.1.usual) }, in: cg)) ?? [:]
+        }
+        return (hits.enumerated().map { Portion($0.element.0, $0.element.1, seen: seen[$0.offset]) }, missed)
+    }
+
+    /// Upright and no bigger than the model needs.
+    private static func small(_ image: UIImage) -> CGImage? {
         let k = min(1, 1024 / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * k, height: image.size.height * k)
         let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = true
-        let small = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in image.draw(in: .init(origin: .zero, size: size)) }
-        guard let cg = small.cgImage else { return [] }
-        return try await PhotoGuess.guess(cg, hint: hint, table: Foods.table)
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in image.draw(in: .init(origin: .zero, size: size)) }.cgImage
     }
 }
 
@@ -45,7 +71,8 @@ struct PortionRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: change) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(portion.name).fontWeight(.medium)
+                    Text(portion.said ?? portion.name).fontWeight(.medium)
+                    if portion.said != nil { Text(portion.name).font(.footnote).foregroundStyle(Palette.soft).lineLimit(1) }
                     Text(store.settings.food.text(f)).font(.footnote).foregroundStyle(Palette.soft)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
@@ -54,7 +81,7 @@ struct PortionRow: View {
             HStack(spacing: 8) {
                 step("minus", "Less", -1)
                 TextField("Grams", value: $portion.grams, format: .number.precision(.fractionLength(0))).keyboardType(.numberPad)
-                    .multilineTextAlignment(.center).frame(width: 60).padding(.vertical, 6).background(Palette.well, in: .capsule).accessibilityLabel("Grams of \(portion.name)")
+                    .multilineTextAlignment(.center).frame(width: 60).padding(.vertical, 6).background(Palette.well, in: .capsule).accessibilityLabel("Grams of \(portion.said ?? portion.name)")
                 Text("g").foregroundStyle(Palette.soft)
                 step("plus", "More", 1)
                 Spacer()
@@ -65,7 +92,7 @@ struct PortionRow: View {
     }
 
     private func step(_ icon: String, _ label: String, _ way: Double) -> some View {
-        Button("\(label) \(portion.name)", systemImage: icon) {
+        Button("\(label) \(portion.said ?? portion.name)", systemImage: icon) {
             Feedback.play(.rustle)
             let by = portion.grams >= 200 ? 25.0 : portion.grams >= 60 ? 10 : 5
             portion.grams = max(5, portion.grams + way * by)
@@ -97,7 +124,7 @@ struct FoodSearch: View {
             .overlay { if found.isEmpty && query.count > 1 { ContentUnavailableView.search(text: query) } }
             .formPage()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Chicken burrito, white rice…")
-            .navigationTitle("Choose a food").navigationBarTitleDisplayMode(.inline)
+            .barTitle("Choose a food")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task(id: query) {
                 try? await Task.sleep(for: .milliseconds(150))

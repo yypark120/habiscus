@@ -36,9 +36,9 @@ final class BookTests: XCTestCase {
     func testRatingsMoveThePicks() {
         let liked = BookPicker.taste(interests: [.design], books: [read("Entangled Life", 1)], passed: [], today: today)
         XCTAssertGreaterThan(liked.score[.nature]!, liked.score[.design]!)
-        XCTAssertEqual(similar([.design], [read("Entangled Life", 1)])[0].why, "Because you read Entangled Life")
+        XCTAssertEqual(similar([.design, .nature, .science], [read("Entangled Life", 1)])[0].why, "Because you read Entangled Life")
         let hated = [read("Entangled Life", -1)]
-        XCTAssertFalse((similar([.design], hated) + contrast([.design], hated)).contains { $0.book.topics.contains(.nature) })
+        XCTAssertFalse((similar([.design, .nature], hated) + contrast([.design, .nature], hated)).contains { $0.book.topics.contains(.nature) })
     }
     func testOldReadingFades() {
         func nature(_ day: String) -> Double { BookPicker.taste(interests: [], books: [read("Entangled Life", 1, on: day)], passed: [], today: today).score[.nature]! }
@@ -56,22 +56,36 @@ final class BookTests: XCTestCase {
         for b in p { XCTAssertEqual(b.why, b.book.topics[0].label) }
         XCTAssertTrue(Set(similar([.design, .technology]).map(\.id)).isDisjoint(with: p.map(\.id)))
     }
-    /// "Different" never shows a topic you checked, not even as a book's second topic or as the other side of one you read.
-    func testDifferentLeavesOutWhatYouChecked() {
-        for i in [[Topic.habits], [.design, .data, .habits], Topic.allCases.filter { ![.history, .philosophy, .memoir].contains($0) }] {
-            let read = [read("Atomic Habits", 1), read("Data Feminism", 1)]
-            for page in 0..<12 { for b in contrast(i, read, page: page) { XCTAssertTrue(Set(b.book.topics).isDisjoint(with: i), "\(b.book.title) \(b.book.topics)") } }
-            XCTAssertEqual(contrast(i, read).count, 2)
+    /// A topic left unchecked never comes up in either list, not as a book's second topic or as the other side of one you read.
+    func testUncheckedTopicsNeverComeUp() {
+        let off: Set<Topic> = [.history, .philosophy, .memoir], i = Topic.allCases.filter { !off.contains($0) }
+        for r in [[], [read("Data Feminism", 1)], [read("Atomic Habits", 1), read("Sapiens", 1), read("Entangled Life", -1)]] {
+            var seen: Set<Topic> = []
+            for page in 0..<40 { for b in similar(i, r, page: page) + contrast(i, r, page: page) {
+                XCTAssertTrue(off.isDisjoint(with: b.book.topics), "\(b.book.title) \(b.book.topics)"); seen.formUnion(b.book.topics)
+            } }
+            XCTAssertGreaterThan(seen.count, 8)
         }
-        XCTAssertTrue(contrast(Topic.allCases).isEmpty)
+        // With only a few checked, each book's main topic is still one of them.
+        for few in [[Topic.nature], [.habits], [.design, .nature], [.design, .data, .habits], [.money, .history]] { for page in 0..<20 {
+            let a = similar(few, page: page), b = contrast(few, page: page)
+            XCTAssertEqual(a.count, 3); XCTAssertEqual(b.count, 2)
+            for x in a + b { XCTAssertTrue(few.contains(x.book.topics[0]), x.book.title) }
+        } }
+    }
+    /// "Different" keeps away from the three topics "More like mine" opens with.
+    func testDifferentIsDifferent() {
+        let i = Topic.allCases.filter { ![.history, .philosophy, .memoir].contains($0) }, r = [read("Data Feminism", 1)]
+        let near = BookPicker.closest(BookPicker.taste(interests: i, books: r, passed: [], today: today), interests: i, nonfiction: true)
+        for page in 0..<10 { for b in contrast(i, r, page: page) { XCTAssertTrue(Set(b.book.topics).isDisjoint(with: near), b.book.title) } }
     }
     /// "More like mine" stays within three topics that go together.
     func testSimilarStaysWithinThreeTopics() {
         for i in [[Topic.habits], [.design, .nature], [.design, .data, .habits], Topic.allCases] {
             for r in [[], [read("Data Feminism", 1)]] { for page in 0..<20 {
                 let t = BookPicker.taste(interests: i, books: r, passed: [], today: today), near = BookPicker.closest(t, interests: i, nonfiction: true, page: page)
-                XCTAssertEqual(Set(near).count, 3)
-                for b in similar(i, r, page: page) { XCTAssertTrue(Set(b.book.topics).isSubset(of: near), b.book.title) }
+                XCTAssertEqual(Set(near).count, min(i.count, 3))
+                for b in similar(i, r, page: page) { XCTAssertTrue(near.contains(b.book.topics[0]) && Set(b.book.topics).intersection(i).isSubset(of: near), b.book.title) }
             } }
         }
         // A book you liked sets the direction, and books that share both of its topics come first.

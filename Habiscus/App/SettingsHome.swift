@@ -71,9 +71,10 @@ struct SettingsView: View {
             Place("Cards on Today", "rectangle.grid.1x2.fill", Palette.water, "hide show order reorder quick tools", in: "Today screen") { TodayCardsForm() },
             Place("Daily snapshot", "text.book.closed.fill", Palette.water, "journal summary", in: "Today screen") { SnapshotForm() },
             Place("Mood words", "sun.max.fill", Palette.sun, "feelings names", in: "Today screen") { MoodForm() },
-            Place("Water units and bottle", "drop.fill", Palette.water, "ounces oz ml size quick add", in: "Daily goals") { WaterForm() },
+            Place("Water amounts and bottle", "drop.fill", Palette.water, "ounces oz ml size units quick add buttons intervals", in: "Daily goals") { WaterForm() },
             Place("Diets", "leaf.fill", Palette.pear, "vegan vegetarian halal kosher gluten allergy nut", in: "Food plan") { DietsForm() },
             Place("Numbers and targets", "number", Palette.pear, "calories protein carbs fiber track", in: "Food plan") { NumbersForm() },
+            Place("Guess food from photos", "camera.viewfinder", Palette.pear, "ai apple intelligence camera estimate calories picture", in: "Food plan") { FoodPlanForm() },
             Place("Meals and dining hall", "building.2.fill", Palette.pear, "michigan menu breakfast lunch dinner mosher", in: "Food plan") { MealsForm() },
             Place("Rules and foods to avoid", "hand.raised.fill", Palette.pear, "own sugar soda", in: "Food plan") { FoodRulesForm() },
             Place("What Habiscus can pick", "shuffle", Palette.bark, "exercises avoid never kinds", in: "Workouts") { PickingForm() },
@@ -217,7 +218,7 @@ struct CreditsPage: View {
             }
             Section {} footer: { Note("Habiscus is not affiliated with 75 Hard, the University of Michigan or Michigan Dining.") }
         }
-        .formPage().snug().navigationTitle("Credits").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Credits")
     }
 
     private func credit(_ title: String, _ about: String, _ url: String) -> some View {

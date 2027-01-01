@@ -106,7 +106,7 @@ struct EatView: View {
         .sheet(isPresented: $eating, onDismiss: { replan() }) { MealsPage(key: date) }
         .sheet(isPresented: $checking, onDismiss: { Task { await dining.load([hall], date: date); replan(chooseMeal: true) } }) {
             NavigationStack {
-                DiningSite().navigationTitle("Michigan Dining").navigationBarTitleDisplayMode(.inline)
+                DiningSite().barTitle("Michigan Dining")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { checking = false } } }
             }
         }
@@ -387,7 +387,7 @@ private struct DayPicker: View {
                 DatePicker("Day", selection: .init(get: { Day.date(date) }, set: { choose(Day.key(for: $0)) }), in: Day.date(range.lowerBound)...Day.date(range.upperBound), displayedComponents: .date)
                     .datePickerStyle(.graphical).padding(.horizontal, 14)
             }
-            .background(Palette.page).navigationTitle("Choose a day").navigationBarTitleDisplayMode(.inline)
+            .background(Palette.page).barTitle("Choose a day")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 if date != today { ToolbarItem(placement: .confirmationAction) { Button("Today") { choose(today) } } }

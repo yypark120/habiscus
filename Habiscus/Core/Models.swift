@@ -326,13 +326,37 @@ struct AppSettings: Codable, Equatable {
         if sips == parts(bottleOz) { sips = parts(oz) }
         bottleOz = oz; bottleML = metric ? size : nil
     }
+    /// The Today screen has room for three quick-add amounts.
+    static let sipLimit = 3
+    /// Changes one quick-add amount. Amounts stay different, so stepping onto another button's amount goes past it.
+    mutating func setSip(_ i: Int, _ oz: Int) {
+        guard sips.indices.contains(i) else { return }
+        var n = oz; let step = oz < sips[i] ? -1 : 1
+        while sips.enumerated().contains(where: { $0.offset != i && $0.element == n }) { n += step }
+        if (1...200).contains(n) { sips[i] = n }
+    }
+    mutating func addSip() {
+        guard sips.count < Self.sipLimit else { return }
+        var n = min((sips.max() ?? 0) + 8, 200)
+        while sips.contains(n) { n -= 1 }
+        sips.append(n)
+    }
     /// Brings a file from an older version up to date: the gallon that used to be the default, unless the challenge is under way,
     /// and outdoor choices that are no longer offered.
     mutating func modernize(today: String) {
         if goals.waterOz == 128, !onboarded || start >= today { goals.waterOz = Goals().waterOz }
         morningRun = true
+        sips = Array(sips.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }.prefix(Self.sipLimit))
         if outdoorKind == .routine { outdoorKind = .run; outdoorRoutine = nil }
     }
+    /// A quick-add amount in millilitres. Parts of a bottle measured in millilitres come from its own size, so 750 doesn't turn into 740.
+    func sipML(_ oz: Int) -> Int {
+        guard let ml = bottleML else { return WaterUnit.ml(oz) }
+        if oz == bottleOz { return ml }
+        return WaterUnit.part(oz, of: bottleOz).map { Int((Double(ml) * $0.0).rounded()) } ?? WaterUnit.ml(oz)
+    }
+    /// What a quick-add button says.
+    func sip(_ oz: Int) -> String { waterUnit.sip(oz, bottle: bottleOz, metric: bottleML != nil) }
     func water(_ oz: Int) -> String { waterUnit.text(oz, bottle: bottleOz) }
     var appearance: Look { get { look ?? (followsSun ? .sun : .phone) } set { look = newValue; followsSun = newValue == .sun } }
     func name(_ m: Mood) -> String { moodNames[m.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? m.label }

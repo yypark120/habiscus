@@ -96,9 +96,9 @@ static float map(float3 w, thread const Ctx& c, thread int& mat) {
     if (mat == 0 || limb < d) { float j = smin(d, limb, mat == 0 ? .13 : .01); if (limb < d) mat = 0; d = j; }
     // Eyes seated in a soft rim of skin
     for (int i = 0; i < 2; i++) { float3 e = c.eye[i]; 
-        if (!c.asleep) { float rim = length(p - e - float3(0,.008,-.036)) - .133; if (mat == 0 || mat == 5) d = smin(d, rim, .07); else if (rim < d) { d = rim; mat = k == 2 ? 5 : 0; }
+        if (!c.asleep && c.look != 4) { float rim = length(p - e - float3(0,.008,-.036)) - .133; if (mat == 0 || mat == 5) d = smin(d, rim, .07); else if (rim < d) { d = rim; mat = k == 2 ? 5 : 0; }
             float b = length(p - e) - .122; if (b < d) { d = b; m2 = 3 + i*10; } }
-        else { float3 q = p - e; float crease = abs(q.y + .030 + .55*q.x*q.x*-1.0 + .012); float lid = length(q) - .124 + .012*smoothstep(.016,.0,crease)*step(0.0,q.z);
+        else { float3 q = p - e; float crease = abs(q.y + .030 + .55*q.x*q.x*-1.0 + .012); float lid = length(q) - (c.asleep ? .124 : .138) + .012*smoothstep(.016,.0,crease)*step(0.0,q.z);
             float was = d; d = smin(d, lid, .05); if (lid < was && (mat == 1)) mat = k == 2 ? 5 : 0; if (lid < .004 && crease < .010 && q.z > .03) m2 = 4; } }
     if (m2) mat = m2; return d;
 }

@@ -41,7 +41,7 @@ struct HomeView: View {
         ZStack(alignment: .topLeading) {
             GeometryReader { g in
                 let size = g.size.height * 0.62
-                Image("\(now.creature)-awake\(light.suffix)").resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit().frame(width: size, height: size)
+                Creature(name: now.creature, light: light, since: now.date, size: size)
                     .position(x: g.size.width * 0.66, y: g.size.height * 0.94 - size * 0.32)
                     .id(now.creature).transition(.opacity).accessibilityHidden(true)
             }
@@ -73,14 +73,51 @@ struct HomeView: View {
         .background { if full { Palette.page } }
     }
 
+    /// Fills the widget whatever its size. iOS has a dozen of them, and another set when Home Screen icons are set to Large.
     private var ground: some View {
         GeometryReader { g in
             // On the wide one the list covers the right side, so the hill only fills the rest.
             let w = family == .systemMedium ? g.size.width - 142 : g.size.width, tall = max(w * 1524 / 1290, g.size.height * 1.3)
             Image("hill" + light.suffix).resizable().frame(width: tall * 1290 / 1524, height: tall)
-                .offset(x: (w - tall * 1290 / 1524) / 2, y: g.size.height * 0.66 - tall * 0.49)
+                .offset(x: (w - tall * 1290 / 1524) / 2, y: min(0, g.size.height * 0.66 - tall * 0.49))
                 .frame(width: w, height: g.size.height, alignment: .topLeading).clipped()
         }
+        .background(Palette.page)
+    }
+}
+
+/// A creature that blinks and looks about. Widgets can't animate, but iOS keeps a timer's text ticking, so each pose sits
+/// behind a timer whose font is solid for some digits and blank for the rest (tools/make_timer_fonts.py).
+struct Creature: View {
+    var name: String, light: Daypart, since: Date, size: Double
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        ZStack {
+            pose("awake")
+            if !still {
+                // Looks one way for three seconds in every ten, and another way the next time.
+                ForEach([("left", "Tick03"), ("right", "Tick14"), ("up", "Tick25")], id: \.0) { way, tens in
+                    pose("look-" + way).mask { Tick(font: "Tick456", since: since, size: size) }.mask { Tick(font: tens, since: since, size: size, place: 1) }
+                }
+                // Two timers a little apart overlap for a fifth of a second, which makes a blink.
+                pose("look-shut").mask { Tick(font: "Tick18", since: since, size: size) }.mask { Tick(font: "Tick07", since: since + 0.2, size: size) }
+            }
+        }
+        .frame(width: size, height: size)
+    }
+    private func pose(_ p: String) -> some View {
+        Image("\(name)-\(p)\(light.suffix)").resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit().frame(width: size, height: size)
+    }
+}
+
+/// One digit of a running timer, as a square. `place` 0 is the seconds, 1 the tens of seconds.
+private struct Tick: View {
+    var font: String, since: Date, size: Double, place = 0
+    var body: some View {
+        Text(since, style: .timer).font(.custom(font, fixedSize: size)).lineLimit(1).multilineTextAlignment(.trailing).environment(\.layoutDirection, .leftToRight)
+            .frame(width: size * 9, height: size, alignment: .trailing).offset(x: size * Double(place))
+            .frame(width: size, height: size, alignment: .trailing).clipped()
     }
 }
 

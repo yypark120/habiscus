@@ -12,7 +12,7 @@ enum Notifier {
 
     static func setUp(_ s: AppSettings) {
         let water = s.sips.map { oz in
-            UNNotificationAction(identifier: "water-\(oz)", title: "Log \(s.waterUnit.sip(oz, bottle: s.bottleOz))" + (s.waterUnit == .oz ? "" : " (\(oz) oz)"))
+            UNNotificationAction(identifier: "water-\(oz)", title: "Log \(s.sip(oz))" + (s.sip(oz) == "\(oz) oz" ? "" : " (\(oz) oz)"))
         }
         let moods = Mood.allCases.map {
             UNNotificationAction(identifier: "mood-\($0.rawValue)", title: s.name($0), options: [], icon: .init(systemImageName: $0.symbol))

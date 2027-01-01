@@ -91,7 +91,7 @@ func changed(_ a: CGImage, _ b: CGImage) -> CGImage {
     for i in 0..<(w * h) where (0..<4).allSatisfy({ abs(Int(p[i * 4 + $0]) - Int(q[i * 4 + $0])) < 3 }) { for k in 0..<4 { q[i * 4 + k] = 0 } }
     return CGContext(data: &q, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
 }
-let assets = "Habiscus/Assets.xcassets"
+var assets = "Habiscus/Assets.xcassets"
 /// Morning and evening are separate images. Midday and night share one that switches with light and dark mode.
 func store(_ name: String, _ i: [Int: CGImage], _ ext: String) {
     if let day = i[0], let night = i[1] { store(name, day, night, ext) }
@@ -133,6 +133,9 @@ func store(_ name: String, _ day: CGImage, _ night: CGImage, _ ext: String) {
             for (way, side) in ["left", "right", "up"].enumerated() {
                 store("\(name)-look-\(side)", Dictionary(uniqueKeysWithValues: times.map { ($0, changed(ahead[$0]!, eyes($0, way + 1))) }), "png")
             }
+            // Closed, for the widgets, which show everything smaller.
+            assets = "HabiscusWidgets/Assets.xcassets"; defer { assets = "Habiscus/Assets.xcassets" }
+            store("\(name)-look-shut", Dictionary(uniqueKeysWithValues: times.map { ($0, changed(ahead[$0]!, eyes($0, 4))) }), "png")
             print("eyes", name, Int(Date().timeIntervalSince(t0)), "s")
         }
     }

@@ -47,18 +47,34 @@ struct FoodPlanForm: View {
                 }
                 FoodHabits()
             }
+            PhotoGuessSwitch()
             Section {
                 NavigationLink("My own rules and foods to avoid") { FoodRulesForm() }
                 NavigationLink("Meals and dining hall") { MealsForm() }
             }
             HealthSection("Estimates, not medical advice. Talk to a doctor or dietitian before a big change.")
         }
-        .formPage().snug().moreBelow().navigationTitle("Food plan").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().moreBelow().barTitle("Food plan")
     }
 
     private func rate(_ t: Targets) -> String {
         let week = abs(t.poundsPerWeek) < 0.05 ? "" : " Expect to \(t.poundsPerWeek > 0 ? "lose" : "gain") about \(store.settings.bodyUnit.text(abs(t.poundsPerWeek))) a week."
         return "You burn about \(t.burn.formatted()) cal a day." + week
+    }
+}
+
+/// Whether meal photos can be guessed at all. Not shown on a phone that never could.
+struct PhotoGuessSwitch: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        if Guesser.possible {
+            Section {
+                Toggle(isOn: store.bind(\.food.photoGuess)) {
+                    Text("Guess food from photos")
+                    Text("Apple Intelligence, on this iPhone only").font(.footnote).foregroundStyle(Palette.soft)
+                }
+            }
+        }
     }
 }
 
@@ -101,7 +117,7 @@ struct FoodRulesForm: View {
             WordList(title: "My own rules", prompt: "No soda, veg with dinner…", words: store.bind(\.food.rules), footer: "Shown on Today beside On plan.")
             WordList(title: "Never suggest", prompt: "Add a food or allergen", words: store.bind(\.food.avoid), lowercase: true, footer: "For an allergy, check the label at the hall too.")
         }
-        .formPage().snug().navigationTitle("Rules and foods to avoid").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Rules and foods to avoid")
     }
 }
 
@@ -122,7 +138,7 @@ struct MealsForm: View {
             Section("Meal sizes") { MealSizes() }
             Section("Michigan Dining") { DiningFields() }
         }
-        .formPage().snug().navigationTitle("Meals and dining hall").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Meals and dining hall")
     }
 }
 
@@ -153,7 +169,7 @@ struct DietsForm: View {
                 Note("Based on Michigan Dining's labels, allergen lists and dish names. Habiscus can't check certification or cross-contact, so ask the staff if it matters for your faith or an allergy.")
             }
         }
-        .formPage().snug().moreBelow().navigationTitle("Diets").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().moreBelow().barTitle("Diets")
     }
 }
 
@@ -188,7 +204,7 @@ struct NumbersForm: View {
             }
             HealthSection("Estimates, not medical advice.")
         }
-        .formPage().snug().navigationTitle("Numbers and targets").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Numbers and targets")
     }
 }
 

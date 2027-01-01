@@ -9,6 +9,8 @@ struct CaptureView: View {
     var ghost: UIImage?
     /// Starts on the back camera, whatever was used last.
     var rear = false
+    /// A few words above the shutter button.
+    var note: String?
     var onImage: (UIImage) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -39,6 +41,7 @@ struct CaptureView: View {
                             }
                         }
                         .clipped()
+                        .frame(maxHeight: .infinity, alignment: note == nil ? .center : .bottom) // the note sits right under the picture
                 } else {
                     ContentUnavailableView {
                         Label(denied ? "Camera access is off" : "No camera here", systemImage: "camera")
@@ -54,7 +57,13 @@ struct CaptureView: View {
                 }
             }
             .foregroundStyle(.white)
-            .safeAreaInset(edge: .bottom) { controls.padding(.bottom, 12) }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 20) {
+                    if let note, !denied { Text(note).crayon(.title3).multilineTextAlignment(.center).padding(.horizontal, 24) }
+                    controls
+                }
+                .padding(.top, note == nil ? 0 : 8).padding(.bottom, 12)
+            }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }

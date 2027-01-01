@@ -151,6 +151,8 @@ struct FoodPlanSettings: Codable, Equatable {
     var snacks = 0
     /// Rules in your own words, shown beside "Stuck to my plan".
     var rules: [String] = []
+    /// Offer to guess the foods in a photo. Off takes the button away and keeps the model out of everything you type.
+    var photoGuess = true
 
     func own(_ n: Nutrient) -> Int? { own[n.rawValue] }
     func size(_ meal: String) -> MealSize { sizes[meal] ?? (meal == "Brunch" ? sizes["Lunch"] : nil) ?? .normal }

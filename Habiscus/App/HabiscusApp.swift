@@ -155,7 +155,8 @@ struct SheetView: View {
             switch sheet {
             case .photo(let slot, let key):
                 CaptureView(title: slot == .progress ? "Progress photo" : "Outfit photo",
-                            ghost: slot == .progress ? store.previousPhoto(slot, before: key).flatMap { store.image($0, maxPixels: 1200) } : nil) {
+                            ghost: slot == .progress ? store.previousPhoto(slot, before: key).flatMap { store.image($0, maxPixels: 1200) } : nil,
+                            note: slot == .progress ? "You're doing awesome!" : "You look great!") {
                     store.savePhoto($0, slot, key: key)
                 }
             case .meal(let key): MealSheet(key: key)

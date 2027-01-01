@@ -16,10 +16,6 @@ enum PhotoGuess {
         @Guide(description: "Percent of the plate or bowl's surface this food covers. All foods and empty space add up to 100.", .range(1...100)) var cover: Int
         @Guide(description: "Estimated weight of this food in grams", .range(5...900)) var grams: Int
     }
-    @Generable struct Match {
-        @Guide(description: "Number of the closest entry", .range(1...12)) var number: Int
-    }
-
     enum Problem: Error { case unavailable, noFood, failed }
 
     static var ready: Bool { SystemLanguageModel.default.isAvailable && SystemLanguageModel.default.capabilities.contains(.vision) }
@@ -38,14 +34,29 @@ enum PhotoGuess {
         return seen.foods.map { ($0.name, Double($0.grams), Double($0.cover)) }
     }
 
-    /// Picks the closest USDA entry from the search results.
-    static func match(_ name: String, in table: FoodTable) async -> USDAFood? {
-        let options = table.search(name, limit: 12)
-        guard options.count > 1 else { return options.first }
-        let list = options.enumerated().map { "\($0.offset + 1). \($0.element.name)" }.joined(separator: "\n")
-        let session = LanguageModelSession(instructions: "You match a food to the closest entry in a list. Prefer the same food cooked the same way. If no detail is given, prefer the plainest entry.")
-        let n = try? await session.respond(to: "Food: \(name)\n\n\(list)", generating: Match.self, options: .init(samplingMode: .greedy)).content.number
-        return options[min(max((n ?? 1) - 1, 0), options.count - 1)]
+    @Generable struct Weighed {
+        @Guide(description: "One entry for each numbered food, in the same order", .maximumCount(12)) var foods: [Amount]
+    }
+    @Generable struct Amount {
+        @Guide(description: "The food's number in the list", .range(1...12)) var number: Int
+        @Guide(description: "Percent of the plate or bowl's surface this food covers", .range(1...100)) var cover: Int
+        @Guide(description: "Estimated weight of this food in grams", .range(5...900)) var grams: Int
+    }
+
+    /// What each food someone typed weighs, going by the photo. The names stay theirs.
+    static func weigh(_ foods: [(name: String, usual: Double)], in image: CGImage) async throws -> [Int: Double] {
+        guard ready else { throw Problem.unavailable }
+        let list = foods.enumerated().map { "\($0.offset + 1). \($0.element.name)" }.joined(separator: "\n")
+        let session = LanguageModelSession(instructions: instructions)
+        let said = try await session.respond(generating: Weighed.self, options: .init(samplingMode: .greedy)) {
+            "The person says this plate holds exactly these foods:\n\(list)\nHow many grams of each are there?"; Attachment(image)
+        }.content.foods
+        let covered = Double(max(said.reduce(0) { $0 + $1.cover }, 100))
+        var out: [Int: Double] = [:]
+        for s in said where foods.indices.contains(s.number - 1) && out[s.number - 1] == nil {
+            out[s.number - 1] = Portion.estimate(said: Double(s.grams), area: Double(s.cover) / covered, usual: foods[s.number - 1].usual)
+        }
+        return out
     }
 
     static func guess(_ image: CGImage, hint: String = "", table: FoodTable) async throws -> [Portion] {
@@ -53,7 +64,11 @@ enum PhotoGuess {
         let covered = max(seen.reduce(0) { $0 + $1.cover }, 100)
         var out: [Portion] = []
         for s in seen {
-            guard let f = await match(s.name, in: table) else { continue }
+            // "Sauce" next to "dumplings with sauce" is the same sauce.
+            let w = FoodTable.words(s.name)
+            if seen.contains(where: { w.isStrictSubset(of: FoodTable.words($0.name)) && FoodTable.dish($0.name).isDisjoint(with: w) }) { continue }
+            // Plain search beat letting the model choose the entry: 94 against 110 calories off, on 30 weighed plates.
+            guard let f = table.search(s.name, limit: 1).first else { continue }
             out.append(Portion(f, grams: Portion.estimate(said: s.grams, area: s.cover / covered, usual: f.usual)))
         }
         if out.isEmpty { throw Problem.noFood }

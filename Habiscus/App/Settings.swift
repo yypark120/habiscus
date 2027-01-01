@@ -10,7 +10,7 @@ struct ChallengeForm: View {
                 DayStartPicker()
             }
         }
-        .formPage().snug().navigationTitle("Challenge").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Challenge")
     }
 }
 
@@ -23,7 +23,7 @@ struct TodayForm: View {
                 NavigationLink("Mood words") { MoodForm() }
             }
         }
-        .formPage().snug().navigationTitle("Today screen").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Today screen")
     }
 }
 
@@ -33,7 +33,7 @@ struct LookForm: View {
             Section("Light and dark") { LookPicker() }
             Section("Sound and touch") { SoundFields() }
         }
-        .formPage().snug().navigationTitle("Look and sound").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Look and sound")
     }
 }
 
@@ -50,7 +50,7 @@ struct PrivacyForm: View {
                 Note("Deleting the app deletes your days and photos. You can copy them out in the Files app, under On My iPhone.")
             }
         }
-        .formPage().snug().navigationTitle("Privacy and backups").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Privacy and backups")
     }
 }
 
@@ -92,7 +92,7 @@ struct GoalsForm: View {
         Form {
             Section {
                 WaterGoalStepper()
-                NavigationLink("Water units and bottle") { WaterForm() }
+                NavigationLink("Water amounts and bottle") { WaterForm() }
             }
             Section { ReadingGoal() }
             Section { WorkoutLengths() }
@@ -105,7 +105,7 @@ struct GoalsForm: View {
             }
             HealthSection("General guidelines, not medical advice.")
         }
-        .formPage().snug().moreBelow().navigationTitle("Daily goals").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().moreBelow().barTitle("Daily goals")
     }
 }
 
@@ -118,17 +118,41 @@ struct WaterForm: View {
                 Picker("Show water in", selection: store.bind(\.waterUnit)) { ForEach(WaterUnit.allCases) { Text($0.label).tag($0) } }
                 BottleField()
             }
-            Section {
-                ForEach(store.settings.sips.indices, id: \.self) { i in
-                    Stepper(value: .init(get: { i < store.settings.sips.count ? store.settings.sips[i] : 8 }, set: { v in store.updateSettings { $0.sips[i] = v } }), in: 1...200) {
-                        Dial("", "\(store.settings.sips[i])", "oz (\(WaterUnit.metric.text(store.settings.sips[i], bottle: 1)))")
-                    }
-                }
-                .onDelete(perform: store.settings.sips.count > 1 ? { set in store.updateSettings { $0.sips.remove(atOffsets: set) } } : nil)
-                if store.settings.sips.count < 4 { Button("Add an amount") { store.updateSettings { $0.sips.append(min(($0.sips.max() ?? 8) + 8, 64)) } } }
-            } header: { Text("Quick-add buttons") } footer: { if store.settings.sips.count > 1 { Text("Swipe to remove.") } }
+            WaterAmounts()
         }
-        .formPage().snug().navigationTitle("Water").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Water")
+    }
+}
+
+/// What each "+" button on the Water card adds: up to three amounts, all different.
+struct WaterAmounts: View {
+    @Environment(Store.self) private var store
+    private func dial(_ oz: Int) -> Dial {
+        let s = store.settings
+        switch s.waterUnit {
+        case .oz: return Dial("", "\(oz)", "oz")
+        case .metric: return Dial("", s.sipML(oz).formatted(), "mL")
+        case .bottles:
+            let said = s.sip(oz), unit = s.bottleML == nil ? "oz" : "mL"
+            return Dial("", s.bottleML == nil ? "\(oz)" : s.sipML(oz).formatted(), said.hasSuffix(unit) ? unit : "\(unit) · \(said)")
+        }
+    }
+    var body: some View {
+        let sips = store.settings.sips
+        Section {
+            ForEach(sips.indices, id: \.self) { i in
+                Stepper(value: .init(get: { i < store.settings.sips.count ? store.settings.sips[i] : 8 }, set: { v in store.updateSettings { $0.setSip(i, v) } }), in: 1...200) { dial(sips[i]) }
+            }
+            .onDelete(perform: sips.count > 1 ? { set in store.updateSettings { $0.sips.remove(atOffsets: set) } } : nil)
+            if sips.count < AppSettings.sipLimit { Button("Add an amount") { Feedback.play(.tap); store.updateSettings { $0.addSip() } } }
+        } header: { Text("Quick-add amounts") } footer: { if sips.count > 1 { Text("Swipe to remove.") } }
+    }
+}
+
+/// The amounts on a page of their own, for setup.
+struct WaterAmountsForm: View {
+    var body: some View {
+        Form { WaterAmounts() }.formPage().snug().barTitle("Water")
     }
 }
 
@@ -216,9 +240,9 @@ struct RoutinesForm: View {
                 NavigationLink("What Habiscus can pick") { PickingForm() }
             }
             Section("Outdoor workout") { OutdoorStart() }
-            Section { NavigationLink("How long each lasts") { Form { Section { WorkoutLengths() } }.formPage().snug().navigationTitle("Workout length").navigationBarTitleDisplayMode(.inline) } }
+            Section { NavigationLink("How long each lasts") { Form { Section { WorkoutLengths() } }.formPage().snug().barTitle("Workout length") } }
         }
-        .formPage().snug().moreBelow().navigationTitle("Workouts").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().moreBelow().barTitle("Workouts")
     }
 }
 
@@ -236,7 +260,7 @@ struct WeekForm: View {
                 }
             }
         }
-        .formPage().snug().navigationTitle("Week").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Week")
     }
 }
 
@@ -256,7 +280,7 @@ struct PickingForm: View {
             } header: { Text("Kinds of workout") } footer: { Note("Used for easy days, swaps and Pick for me.") }
             WordList(title: "Never pick", prompt: "Squat, press…", words: store.bind(\.avoidExercises), lowercase: true, footer: "Skips exercises with these words. Your own routines aren't changed.")
         }
-        .formPage().snug().navigationTitle("What Habiscus can pick").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("What Habiscus can pick")
     }
 }
 
@@ -271,7 +295,7 @@ struct RoutineEditor: View {
                 TextField("Bench press 3x10\nRow 3x12\nTreadmill 20 min", text: $draft.text, axis: .vertical).lineLimit(6...30)
             } header: { Text("One exercise per line") }
         }
-        .formPage().navigationTitle("Routine").navigationBarTitleDisplayMode(.inline)
+        .formPage().barTitle("Routine")
         .onAppear { draft = store.settings.routines.first { $0.id == id } ?? draft }
         .onChange(of: draft) { _, d in
             store.updateSettings { s in if let i = s.routines.firstIndex(where: { $0.id == id }), d.id == id { s.routines[i] = d } }
@@ -292,7 +316,7 @@ struct SnapshotForm: View {
                 .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
             }
         }
-        .formPage().snug().navigationTitle("Daily snapshot").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Daily snapshot")
     }
 }
 

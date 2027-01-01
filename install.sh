@@ -31,8 +31,9 @@ for p in ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovi
   if security cms -D -i "$p" 2>/dev/null | grep -qE "\.$ID(\.widgets)?<"; then mkdir -p build/old-profiles; mv "$p" build/old-profiles/; fi
 done
 
+# Release builds leave out your personal.json, so it can't end up in one you share. This one is for your own iPhone, so it keeps it.
 echo "Building"
 xcodebuild -project Habiscus.xcodeproj -scheme Habiscus -configuration Release -destination "id=$PHONE" \
-  -derivedDataPath build/device -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet build
+  -derivedDataPath build/device -allowProvisioningUpdates -allowProvisioningDeviceRegistration -quiet EXCLUDED_SOURCE_FILE_NAMES= build
 xcrun devicectl device install app --device "$PHONE" build/device/Build/Products/Release-iphoneos/Habiscus.app
 echo "Installed. First time only: on the iPhone, Settings > General > VPN & Device Management > trust your Apple ID."

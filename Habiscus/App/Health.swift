@@ -82,7 +82,7 @@ struct HealthPage: View {
                 Note("Resting burn uses the Katch-McArdle formula: 370 + 21.6 × lean mass in kilograms. Food facts come from Michigan Dining and the USDA.")
             }
         }
-        .formPage().navigationTitle("Health and safety").navigationBarTitleDisplayMode(.inline)
+        .formPage().barTitle("Health and safety")
     }
 
     private func source(_ title: String, _ who: String, _ url: String) -> some View {

@@ -61,9 +61,10 @@ final class Store {
         let file = root.appending(path: "settings.json")
         let old = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }.map { $0["revision"] == nil } ?? false
         settings = read(file, over: settings) ?? settings
-        if let data = try? Data(contentsOf: root.appending(path: "books.json")) {
+        let shelf = root.appending(path: "books.json")
+        if let data = try? Data(contentsOf: shelf) {
             let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
-            books = (try? dec.decode([Book].self, from: data)) ?? []
+            do { books = try dec.decode([Book].self, from: data) } catch { setAside(shelf) }
         }
         let files = (try? FileManager.default.contentsOfDirectory(at: daysDir, includingPropertiesForKeys: nil)) ?? []
         for f in files where f.pathExtension == "json" {
@@ -76,12 +77,15 @@ final class Store {
     private func read<T: Codable>(_ url: URL, over fallback: T) -> T? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         do { return try Tolerant.decode(data, over: fallback) } catch {
-            // Set an unreadable file aside rather than writing over it.
-            let aside = url.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))")
-            try? FileManager.default.moveItem(at: url, to: aside)
-            saveError = "\(url.lastPathComponent) couldn't be read. It was kept as \(aside.lastPathComponent)."
+            setAside(url)
             return nil
         }
+    }
+    /// Keeps an unreadable file under another name rather than writing over it.
+    private func setAside(_ url: URL) {
+        let aside = url.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        saveError = "\(url.lastPathComponent) couldn't be read. It was kept as \(aside.lastPathComponent)."
     }
 
     private func write<T: Encodable>(_ value: T, _ url: URL) {

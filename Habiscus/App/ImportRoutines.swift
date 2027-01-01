@@ -51,7 +51,7 @@ struct ImportRoutines: View {
                 }
             }
             .formPage()
-            .navigationTitle("Import a plan").navigationBarTitleDisplayMode(.inline)
+            .barTitle("Import a plan")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(found.routines.isEmpty || busy != nil) }

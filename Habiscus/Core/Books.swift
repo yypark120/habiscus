@@ -91,39 +91,44 @@ enum BookPicker {
     /// How well `b` goes with `a`, from 0 to 1.
     private static func bond(_ a: Topic, _ b: Topic) -> Double { kin[a]!.firstIndex(of: b).map { 1 - 0.2 * Double($0) } ?? 0 }
 
-    /// The topic you like most, or several if they're tied.
-    private static func leads(_ t: Taste, _ nonfiction: Bool) -> [Topic] {
-        let liked = Topic.allCases.filter { ($0 != .fiction || !nonfiction) && (t.score[$0] ?? 0) > 0 }, top = liked.map { t.score[$0]! }.max() ?? 0
-        return liked.filter { t.score[$0]! > top - 0.01 }
+    /// The topics suggestions may use: the ones you checked, or all of them until you check some.
+    private static func open(_ interests: [Topic], _ nonfiction: Bool) -> [Topic] {
+        let all = Topic.allCases.filter { $0 != .fiction || !nonfiction }, mine = all.filter(interests.contains)
+        return mine.isEmpty ? all : mine
+    }
+    /// Unread books from those topics alone. With only a few checked that can leave next to nothing,
+    /// and then a book's main topic is the one that counts.
+    private static func shelf(_ ok: [Topic], _ books: [CatalogBook]) -> [CatalogBook] {
+        let main = books.filter { ok.contains($0.topics[0]) }, whole = main.filter { $0.topics.allSatisfy(ok.contains) }
+        return whole.count >= 12 ? whole : main
     }
 
-    /// The three topics suggestions come from: the one you like most, and the two that go with it best.
-    /// When several are tied for first, each `page` starts from the next one.
+    /// The topics suggestions come from, three at most: the one you like most, and the two that go with it best.
+    /// When several are tied for first, each `page` starts from the next one. Never one you left unchecked.
     static func closest(_ t: Taste, interests: [Topic], nonfiction: Bool, page: Int = 0) -> [Topic] {
-        let tied = leads(t, nonfiction)
-        guard !tied.isEmpty else { return [] }
-        let all = Topic.allCases.filter { $0 != .fiction || !nonfiction }, liked = all.filter { (t.score[$0] ?? 0) > 0 }
-        let lead = tied[page % tied.count]
+        let ok = open(interests, nonfiction), liked = ok.filter { (t.score[$0] ?? 0) > 0 }
+        guard let top = liked.map({ t.score[$0]! }).max() else { return [] }
+        let tied = liked.filter { t.score[$0]! > top - 0.01 }, lead = tied[page % tied.count]
         func pull(_ x: Topic) -> Double { max(t.score[x] ?? 0, 0.1) * (0.2 + bond(lead, x)) }
         func best(_ from: [Topic]) -> [Topic] { from.filter { $0 != lead }.sorted { pull($0) > pull($1) } }
         let mine = Array(best(liked).prefix(2)), room = 2 - mine.count
         guard room > 0 else { return [lead] + mine }
-        // With fewer than three picked, neighbors fill in, a different pair on each page. Never ones you've disliked.
-        let others = best(all.filter { !liked.contains($0) && (t.score[$0] ?? 0) >= 0 && bond(lead, $0) > 0 })
+        // Before you've checked any, neighbors fill in, a different pair on each page. Never ones you've disliked.
+        let others = best(ok.filter { !liked.contains($0) && (t.score[$0] ?? 0) >= 0 && bond(lead, $0) > 0 })
         return [lead] + mine + (0..<min(room, others.count)).map { others[(page * room + $0) % others.count] }
     }
 
-    /// More of what you like. Every book sits wholly within three related topics, and the ones that match most come first.
+    /// More of what you like. Every book comes from three related topics at most, and the ones that match best come first.
     /// `page` steps to the next set.
     static func similar(interests: [Topic], books: [Book], passed: [String], nonfiction: Bool, today: String, page: Int = 0, count: Int = 3) -> [BookPick] {
-        let t = taste(interests: interests, books: books, passed: passed, today: today), open = unread(books, passed, nonfiction)
+        let t = taste(interests: interests, books: books, passed: passed, today: today), ok = open(interests, nonfiction), pool = shelf(ok, unread(books, passed, nonfiction))
         func liked(_ x: Topic) -> Double { t.score[x] ?? 0 }
         var shown: Set<String> = [], picks: [CatalogBook] = []
         // Goes through the earlier pages too, so nothing comes up twice before everything that fits has.
         for p in 0...page {
             let near = closest(t, interests: interests, nonfiction: nonfiction, page: p)
             guard let lead = near.first else { return [] }
-            let fits = open.filter { b in b.topics.allSatisfy(near.contains) && b.topics.contains { liked($0) > 0 } }
+            let fits = pool.filter { b in near.contains(b.topics[0]) && b.topics.allSatisfy { near.contains($0) || !ok.contains($0) } && b.topics.contains { liked($0) > 0 } && b.topics.allSatisfy { liked($0) >= -0.5 } }
             var left = fits.filter { !shown.contains($0.id) }
             if left.count < min(count, fits.count) { shown.subtract(fits.map(\.id)); left = fits }
             picks = []
@@ -142,27 +147,33 @@ enum BookPicker {
             shown.formUnion(picks.map(\.id))
         }
         return picks.map { b in
-            let best = b.topics.max { liked($0) < liked($1) }!, chosen = b.topics.filter(interests.contains).map { $0.label.lowercased() }
+            let best = b.topics.filter(ok.contains).max { liked($0) < liked($1) } ?? b.topics[0], chosen = b.topics.filter(interests.contains).map { $0.label.lowercased() }
             return BookPick(book: b, why: t.because[best].map { "Because you read \($0.0)" } ?? "You chose \(chosen.isEmpty ? best.label.lowercased() : chosen.joined(separator: " and "))")
         }
     }
 
-    /// Something different: no book here touches a topic you checked. The other side of books you've read comes first,
-    /// then the topics furthest from yours. Topics you've disliked stay out, and so do ones you've been reading, unless nothing else is left.
+    /// Something different, still from topics you checked: the ones furthest from what "More like mine" is showing.
+    /// The other side of books you've read comes first. Topics you've disliked stay out.
     static func contrasting(interests: [Topic], books: [Book], passed: [String], nonfiction: Bool, today: String, page: Int = 0, count: Int = 2) -> [BookPick] {
-        let t = taste(interests: interests, books: books, passed: passed, today: today)
-        let open = unread(books, passed, nonfiction).filter { b in b.topics.allSatisfy { !interests.contains($0) && (t.score[$0] ?? 0) >= -0.5 } }
+        let t = taste(interests: interests, books: books, passed: passed, today: today), near = closest(t, interests: interests, nonfiction: nonfiction)
+        let pool = shelf(open(interests, nonfiction), unread(books, passed, nonfiction)).filter { $0.topics.allSatisfy { (t.score[$0] ?? 0) >= -0.5 } }
         let recent = books.filter { $0.rating != -1 }.sorted { ($0.finishedOn ?? "9999") > ($1.finishedOn ?? "9999") }
         var out: [BookPick] = []
         for b in recent {
-            if let c = find(b.title)?.counter, let other = open.first(where: { $0.title == c }), !out.contains(where: { $0.book == other }) {
+            if let c = find(b.title)?.counter, let other = pool.first(where: { $0.title == c }), !out.contains(where: { $0.book == other }) {
                 out.append(.init(book: other, why: "A different view from \(b.title)"))
             }
         }
-        let rest = open.filter { b in !out.contains { $0.book == b } }, unread = rest.filter { b in b.topics.allSatisfy { (t.score[$0] ?? 0) <= 0.5 } }
-        func near(_ x: Topic) -> Double { interests.reduce(0) { $0 + bond($1, x) } }
-        let far = Dictionary(uniqueKeysWithValues: Topic.allCases.map { ($0, near($0)) })
-        let fresh = (unread.isEmpty ? rest : unread).enumerated().sorted { a, b in
+        let rest = pool.filter { b in !out.contains { $0.book == b } }
+        var away = rest.filter { Set($0.topics).isDisjoint(with: near) }
+        // With three topics or fewer there's nothing further away, so it's whatever the other list doesn't start with.
+        if away.isEmpty {
+            let same = Set(similar(interests: interests, books: books, passed: passed, nonfiction: nonfiction, today: today).map(\.id)), others = rest.filter { !same.contains($0.id) }
+            away = others.filter { $0.topics[0] != near.first }
+            if away.count < count { away = others }
+        }
+        let far = Dictionary(uniqueKeysWithValues: Topic.allCases.map { x in (x, near.reduce(0) { $0 + bond($1, x) }) })
+        let fresh = away.enumerated().sorted { a, b in
             let x = far[a.element.topics[0]]!, y = far[b.element.topics[0]]!
             return x == y ? a.offset < b.offset : x < y
         }.map(\.element)

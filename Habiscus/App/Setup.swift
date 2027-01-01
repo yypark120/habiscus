@@ -69,6 +69,7 @@ struct OnboardingView: View {
             }
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         }
+        .environment(\.lettersBars, true)
         .fontDesign(.rounded).tint(Palette.moss)
     }
 
@@ -110,6 +111,9 @@ struct OnboardingView: View {
                 WaterGoalStepper()
                 Picker("Show water in", selection: store.bind(\.waterUnit)) { ForEach(WaterUnit.allCases) { Text($0.label).tag($0) } }
                 BottleField()
+                NavigationLink { WaterAmountsForm() } label: {
+                    LabeledContent("Quick-add amounts", value: s.sips.map { "\(s.waterUnit == .metric || (s.waterUnit == .bottles && s.bottleML != nil) ? s.sipML($0) : $0)" }.joined(separator: ", "))
+                }
             }
             Section { ReadingGoal() }
             HealthSection("64 oz suits most adults. The original 75 Hard asks for 128.")
@@ -125,6 +129,7 @@ struct OnboardingView: View {
             Section { FoodGoalFields() }
             HealthSection("Estimates, not medical advice.")
         case .food:
+            PhotoGuessSwitch()
             Section {
                 NavigationLink { DietsForm() } label: { LabeledContent("Diets", value: s.food.diets.isEmpty ? "None" : s.food.diets.map(\.label).joined(separator: ", ")) }
                 FoodHabits()

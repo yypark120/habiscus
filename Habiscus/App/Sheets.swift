@@ -14,6 +14,9 @@ struct MealSheet: View {
     @State private var loaded = false
     @State private var guessing = false
     @State private var note: String?
+    @State private var typed = ""
+    /// The name the last guess filled in, so a correction can replace it but never one you wrote.
+    @State private var named: String?
     @State private var finding: Find?
     @State private var suggested: Plate?
 
@@ -90,9 +93,9 @@ struct MealSheet: View {
             }
         }
         .presentationDetents([.large])
-        .fullScreenCover(isPresented: $camera) { CaptureView(title: "Food") { image = $0 }.pageSounds() }
+        .fullScreenCover(isPresented: $camera) { CaptureView(title: "Food", note: offers ? "Best from straight above" : nil) { image = $0 }.pageSounds() }
         .sheet(item: $finding) { f in
-            FoodSearch(start: f.replacing?.name.prefix { $0 != "," }.description ?? "") { food in
+            FoodSearch(start: (f.replacing?.said ?? f.replacing?.name)?.prefix { $0 != "," }.description ?? "") { food in
                 var parts = m.parts ?? []
                 if let old = f.replacing, let i = parts.firstIndex(where: { $0.id == old.id }) { parts[i] = Portion(food, grams: old.grams) } else { parts.append(Portion(food)) }
                 use(parts)
@@ -102,7 +105,7 @@ struct MealSheet: View {
         .onChange(of: image) { note = nil }
         .onAppear {
             #if DEBUG
-            if image == nil, let f = Demo.value("-plate"), let i = UIImage(contentsOfFile: f) { image = i; Task { await guess() } }
+            if image == nil, let f = Demo.value("-plate"), let i = UIImage(contentsOfFile: f) { image = i; Task { await guess(); if let t = Demo.value("-type") { typed = t; await retype() } } }
             if let q = Demo.value("-find") { finding = Find(replacing: Foods.table.search(q).first.map { Portion($0) }) }
             #endif
             Task.detached(priority: .utility) { _ = Foods.table.foods.count }
@@ -120,15 +123,24 @@ struct MealSheet: View {
 
     private var photo: UIImage? { image ?? m.photo.flatMap { store.image($0, maxPixels: 1024) } }
 
+    private var offers: Bool { store.settings.food.photoGuess && Guesser.possible }
+
     private var plate: some View {
         Section {
-            if photo != nil {
+            if photo != nil, offers {
                 let blocked = Guesser.blocked
                 if let blocked { Text(blocked).font(.subheadline).foregroundStyle(Palette.soft) } else {
                     Button { Task { await guess() } } label: {
                         HStack { Label(guessing ? "Looking at the photo" : m.parts == nil ? "Guess from the photo" : "Guess again", systemImage: "camera.viewfinder"); if guessing { Spacer(); ProgressView() } }
                     }
                     .disabled(guessing)
+                }
+            }
+            HStack {
+                TextField(m.parts == nil ? "Type what it is" : "Not right? Type what it is", text: $typed, axis: .vertical).lineLimit(1...4)
+                    .onSubmit { Task { await retype() } }.submitLabel(.done).accessibilityLabel("What's on the plate").accessibilityHint("Separate foods with commas. Amounts like 2 eggs or 150 g rice work too.")
+                if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button("Estimate") { Task { await retype() } }.buttonStyle(.glass).disabled(guessing)
                 }
             }
             if let note { Note(note).font(.subheadline).foregroundStyle(Palette.soft) }
@@ -148,23 +160,41 @@ struct MealSheet: View {
             }
             Button("Add a food from the list", systemImage: "plus") { finding = Find() }
         } header: { Text("What's on the plate") } footer: {
-            if m.parts != nil { Note("Weights from a photo are often off by a third or more, and it can't see oil or butter. Tap a food to fix it.") }
+            if m.parts != nil, photo != nil, offers { Note("Weights from a photo are often off by a third or more, and it can't see oil or butter. Tap a food to swap it.") }
         }
     }
 
     private func guess() async {
-        guard let photo, !guessing else { return }
+        guard let photo, offers, !guessing else { return }
         guessing = true; note = nil
         defer { guessing = false }
         let hint = [m.name, place].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: ", from ")
         do {
             let parts = try await Guesser.guess(photo, hint: hint)
-            if parts.isEmpty { note = "No food found in this photo. Add it from the list." } else {
+            if parts.isEmpty { note = "No food found in this photo. Type what it is." } else {
                 withAnimation { use(parts) }
-                if m.name.isEmpty { m.name = parts.prefix(3).map { String($0.name.prefix { $0 != "," && $0 != "(" }).trimmingCharacters(in: .whitespaces) }.joined(separator: ", ") }
-                Feedback.play(.tap)
+                name(parts); Feedback.play(.tap)
             }
-        } catch { note = "Couldn't work this photo out. Try a clearer one from above, or add foods from the list." }
+        } catch { note = "Couldn't work this photo out. Type what it is, or add foods from the list." }
+    }
+
+    /// Starts over from what you typed.
+    private func retype() async {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !guessing else { return }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        guessing = true; note = nil
+        defer { guessing = false }
+        let r = await Guesser.read(text, image: photo, guessing: store.settings.food.photoGuess)
+        if !r.missed.isEmpty { note = "Couldn't find \(r.missed.formatted()). Try a plainer name." }
+        guard !r.parts.isEmpty else { if r.missed.isEmpty { note = "Type a food, like dumplings or 2 eggs." }; return }
+        withAnimation { use(r.parts) }
+        name(r.parts); if r.missed.isEmpty { typed = "" }; Feedback.play(.tap)
+    }
+
+    private func name(_ parts: [Portion]) {
+        guard m.name.isEmpty || m.name == named else { return }
+        m.name = parts.prefix(3).map { $0.said ?? String($0.name.prefix { $0 != "," && $0 != "(" }).trimmingCharacters(in: .whitespaces) }.joined(separator: ", "); named = m.name
     }
 
     private func scale(_ k: Double) {
@@ -227,7 +257,7 @@ struct WeightSheet: View {
                 }
             }
             .padding(24).frame(maxHeight: .infinity).foregroundStyle(Palette.ink)
-            .navigationTitle("Weight").navigationBarTitleDisplayMode(.inline)
+            .barTitle("Weight")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -310,7 +340,7 @@ struct ReadingSheet: View {
                 }
             }
             .formPage()
-            .navigationTitle("Reading").navigationBarTitleDisplayMode(.inline)
+            .barTitle("Reading")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

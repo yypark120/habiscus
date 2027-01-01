@@ -126,8 +126,8 @@ struct DayCards: View {
                             withAnimation { store.update(key) { $0.water.append(.init(oz: oz)) } }
                         } label: {
                             VStack(spacing: 1) {
-                                Text("+" + unit.sip(oz, bottle: bottle)).fontWeight(.semibold)
-                                Text(unit == .oz ? WaterUnit.metric.text(oz, bottle: bottle) : "\(oz) oz").font(.caption).foregroundStyle(Palette.soft)
+                                Text("+" + store.settings.sip(oz)).fontWeight(.semibold)
+                                Text(store.settings.sip(oz) == "\(oz) oz" ? WaterUnit.metric.text(oz, bottle: bottle) : "\(oz) oz").font(.caption).foregroundStyle(Palette.soft)
                             }
                             .lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 2)
                         }

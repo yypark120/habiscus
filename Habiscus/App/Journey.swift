@@ -69,7 +69,7 @@ private struct DaysPage: View {
                 .tile()
                 if keys.count > 4 {
                     NavigationLink {
-                        List { ForEach(keys, id: \.self) { DayRow(key: $0) }.listRowBackground(Palette.card) }.formPage().navigationTitle("All days").navigationBarTitleDisplayMode(.inline)
+                        List { ForEach(keys, id: \.self) { DayRow(key: $0) }.listRowBackground(Palette.card) }.formPage().barTitle("All days")
                     } label: { Text("All \(keys.count) days").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 28) }
                     .buttonStyle(.glass)
                 }

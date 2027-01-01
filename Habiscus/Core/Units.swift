@@ -20,12 +20,14 @@ enum WaterUnit: String, Codable, CaseIterable, Identifiable {
         case .bottles: let b = Self.bottles(oz, bottle); return b == "1" ? "1 bottle" : "\(b) bottles"
         }
     }
-    /// For buttons: "½ bottle" reads better than "0.5 bottles".
-    func sip(_ oz: Int, bottle: Int) -> String {
+    static func part(_ oz: Int, of bottle: Int) -> (Double, String)? {
+        [(0.25, "¼"), (1 / 3, "⅓"), (0.5, "½"), (2 / 3, "⅔"), (0.75, "¾")].first { oz == Int((Double(bottle) * $0.0).rounded()) }
+    }
+    /// For buttons: "½ bottle" reads better than "0.5 bottles", and "12 oz" better than "0.4 bottles".
+    func sip(_ oz: Int, bottle: Int, metric: Bool = false) -> String {
         guard self == .bottles else { return text(oz, bottle: bottle) }
-        let parts: [(Int, String)] = [(4, "¼"), (3, "⅓"), (2, "½")]
-        if let p = parts.first(where: { oz == Int((Double(bottle) / Double($0.0)).rounded()) }) { return "\(p.1) bottle" }
-        return text(oz, bottle: bottle)
+        if let p = Self.part(oz, of: bottle) { return "\(p.1) bottle" }
+        return bottle > 0 && oz % bottle == 0 ? text(oz, bottle: bottle) : (metric ? WaterUnit.metric : .oz).text(oz, bottle: bottle)
     }
     func number(_ oz: Int, bottle: Int) -> String {
         switch self { case .oz: "\(oz)"; case .metric: Self.ml(oz).formatted(); case .bottles: Self.bottles(oz, bottle) }

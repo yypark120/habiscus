@@ -54,7 +54,7 @@ struct TodayBoard: View {
             SideBySide(spacing: 8) {
                 ForEach(store.settings.sips, id: \.self) { oz in
                     Button { Feedback.play(.drop); withAnimation { store.update(key) { $0.water.append(.init(oz: oz)) } } } label: {
-                        Text("+" + unit.sip(oz, bottle: bottle)).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                        Text("+" + store.settings.sip(oz)).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(QuietButton(tint: Palette.water, fill: Palette.water.opacity(0.1))).accessibilityLabel("Add \(oz) ounces")
                 }

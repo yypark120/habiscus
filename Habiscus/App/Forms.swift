@@ -72,3 +72,19 @@ extension View {
     /// Large page titles are cut off at the largest text sizes, so long ones use the small style there.
     func fittingTitle() -> some View { modifier(FittingTitle()) }
 }
+
+extension EnvironmentValues {
+    /// Setup's navigation bar drops the lettering on the pages it opens, so there they draw their own title.
+    @Entry var lettersBars = false
+}
+private struct BarTitle: ViewModifier {
+    @Environment(\.lettersBars) private var letters
+    let title: String
+    func body(content: Content) -> some View {
+        content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { if letters { ToolbarItem(placement: .principal) { Text(title).crayon(.headline).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityAddTraits(.isHeader) } } }
+    }
+}
+extension View {
+    func barTitle(_ title: String) -> some View { modifier(BarTitle(title: title)) }
+}

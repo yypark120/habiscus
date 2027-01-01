@@ -128,14 +128,21 @@ final class CoreTests: XCTestCase {
     func testWaterUnits() {
         XCTAssertEqual(WaterUnit.allCases.map { $0.text(128, bottle: 30) }, ["128 oz", "3,790 mL", "4.3 bottles"])
         XCTAssertEqual([10, 15, 30, 60].map { WaterUnit.bottles.sip($0, bottle: 30) }, ["⅓ bottle", "½ bottle", "1 bottle", "2 bottles"])
+        XCTAssertEqual([16, 20, 36].map { WaterUnit.bottles.sip($0, bottle: 30) }, ["16 oz", "⅔ bottle", "36 oz"]); XCTAssertEqual(WaterUnit.bottles.sip(16, bottle: 30, metric: true), "470 mL")
         var s = AppSettings()
         s.setBottle(750, metric: true)
         XCTAssertEqual([s.bottleOz, s.bottleML], [25, 750]); XCTAssertEqual(s.sips, [8, 13, 25], "buttons follow the bottle")
+        XCTAssertEqual((s.sips + [20]).map(s.sipML), [250, 375, 750, 590])
         XCTAssertEqual(s.sips.map { WaterUnit.bottles.sip($0, bottle: 25) }, ["⅓ bottle", "½ bottle", "1 bottle"])
         s.sips = [12, 20]; s.setBottle(40, metric: false)
         XCTAssertEqual(s.bottleOz, 40); XCTAssertNil(s.bottleML); XCTAssertEqual(s.sips, [12, 20], "your own amounts stay")
         s.setBottle(7, metric: false); s.setBottle(99_999, metric: true)
         XCTAssertEqual(s.bottleOz, 40, "sizes no bottle has are ignored")
+        s.sips = [10, 15, 30]; s.setSip(0, 14); s.setSip(0, 15); XCTAssertEqual(s.sips, [16, 15, 30], "steps past another button's amount")
+        s.setSip(0, 15); XCTAssertEqual(s.sips, [14, 15, 30]); s.addSip(); XCTAssertEqual(s.sips.count, 3, "three at most")
+        s.sips = [1, 2]; s.setSip(1, 1); XCTAssertEqual(s.sips, [1, 2], "never zero"); s.addSip(); XCTAssertEqual(s.sips, [1, 2, 10])
+        s.sips = [200]; s.addSip(); XCTAssertEqual(s.sips, [200, 199])
+        s.sips = [8, 8, 12, 16, 20]; s.modernize(today: "2027-01-01"); XCTAssertEqual(s.sips, [8, 12, 16])
     }
     func testFoodSearch() throws {
         let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Habiscus/foods.tsv")
@@ -147,6 +154,38 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(t.search("chicken", limit: 5).allSatisfy { !$0.name.contains("meatless") && !$0.name.contains("tail") && !$0.name.contains("back") })
         XCTAssertTrue(t.search("meatless chicken").first!.name.contains("meatless"))
         XCTAssertTrue(t.search("zzqx").isEmpty)
+    }
+
+    func testTypedFood() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Habiscus/foods.tsv")
+        let t = FoodTable(text: try String(contentsOf: file, encoding: .utf8))
+        func names(_ s: String) -> [String] { TypedFood.read(s, in: t).map(\.name) }
+        func first(_ s: String) -> String { t.search(s).first?.name ?? "" }
+        XCTAssertEqual(names("pork and vegetable dumplings"), ["pork and vegetable dumplings"])
+        XCTAssertEqual(names("pork and vegetable dumplings, egg, seaweed"), ["pork and vegetable dumplings", "egg", "seaweed"])
+        XCTAssertEqual(names("mac and cheese"), ["mac and cheese"]); XCTAssertEqual(names("ham and cheese sandwich"), ["ham and cheese sandwich"])
+        XCTAssertEqual(names("steak and salad"), ["steak", "salad"]); XCTAssertEqual(names("grilled chicken and 2 eggs"), ["grilled chicken", "eggs"])
+        XCTAssertEqual(names(" , and "), []); XCTAssertEqual(names(""), [])
+
+        for d in ["pork and vegetable dumplings", "pork dumplings", "dumplings", "mandu", "boiled dumplings", "potstickers"] { XCTAssertEqual(first(d), "Wonton, dumpling or pot sticker, steamed", d) }
+        XCTAssertEqual(first("fried dumplings"), "Wonton, dumpling or pot sticker, fried"); XCTAssertTrue(first("vegetable dumplings").contains("no meat"), first("vegetable dumplings"))
+
+        // What the photo model calls things: the sauce isn't the dish.
+        XCTAssertEqual(first("dumplings with sauce"), "Wonton, dumpling or pot sticker, steamed"); XCTAssertEqual(first("tofu"), "Soybean curd")
+
+        func grams(_ s: String) -> Double? { TypedFood.parse(s).grams }
+        XCTAssertEqual(grams("200g chicken"), 200); XCTAssertEqual(grams("chicken 200 g"), 200); XCTAssertEqual(grams("1/2 lb beef")!, 226.8, accuracy: 0.1)
+        XCTAssertEqual(grams("2 eggs"), 100); XCTAssertEqual(grams("10 dumplings"), 250); XCTAssertEqual(grams("1 ½ cups of rice"), 240); XCTAssertEqual(grams("a dozen wings"), 420)
+        XCTAssertNil(grams("3 egg rolls")); XCTAssertNil(grams("dumplings")); XCTAssertEqual(TypedFood.parse("3 egg rolls").count, 3)
+        XCTAssertEqual(TypedFood.parse("a bowl of ramen"), .init(name: "ramen", count: 1))
+
+        // Your amount wins, then the photo, then a usual serving.
+        let d = t.search("dumplings").first!
+        XCTAssertEqual(Portion(.parse("10 dumplings"), d, seen: 90).grams, 250); XCTAssertEqual(Portion(.parse("dumplings"), d, seen: 90).grams, 90)
+        XCTAssertEqual(Portion(.parse("dumplings"), d).grams, 75); XCTAssertEqual(Portion(.parse("pork dumplings"), d).said, "Pork dumplings")
+        // Meals saved before this still open.
+        let old = try JSONEncoder().encode(Portion(d))
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("said")); XCTAssertNil(try JSONDecoder().decode(Portion.self, from: old).said)
     }
 
     func testReminders() {

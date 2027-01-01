@@ -84,7 +84,7 @@ struct BooksPage: View {
     private func picks(_ list: [BookPick]) -> some View {
         Card(title: "What to read next") {
             Segments("Suggestions", selection: $different, [(false, "More like mine"), (true, "Different")]).onChange(of: different) { more = 0 }
-            if list.isEmpty { Note(different ? "You checked every category. Uncheck a few to see something different." : "Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
+            if list.isEmpty { Note("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(list) { p in
                 HStack(spacing: 8) {
                     Button { Feedback.play(.tap); looking = p } label: {
@@ -180,7 +180,7 @@ struct BookDetails: View {
                 }
                 WhereToRead(title: b.title, author: b.author)
             }
-            .formPage().navigationTitle("About this book").navigationBarTitleDisplayMode(.inline)
+            .formPage().barTitle("About this book")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
@@ -227,7 +227,7 @@ struct InterestsForm: View {
                 }
                 .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
             } header: { Note("Select all that you're interested in") } footer: {
-                Note("Suggestions come from a list of \(BookPicker.catalog.count) books built into Habiscus. They follow your interests, ratings and recent reading.")
+                Note("Suggestions come from a list of \(BookPicker.catalog.count) books built into Habiscus. They only come from the categories you select.")
             }
             Section {
                 Toggle("Set a book goal", isOn: .init(get: { store.settings.bookGoal != nil }, set: { on in store.updateSettings { $0.bookGoal = on ? 3 : nil } }))
@@ -240,7 +240,7 @@ struct InterestsForm: View {
                 }
             }
         }
-        .formPage().snug().navigationTitle("Book interests").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().barTitle("Book interests")
     }
 }
 
@@ -265,7 +265,7 @@ struct BookEditor: View {
                 if !book.title.trimmingCharacters(in: .whitespaces).isEmpty { WhereToRead(title: book.title, author: book.author) }
                 Section { Button("Remove book", role: .destructive) { Feedback.play(.tap); removing = book }.foregroundStyle(Palette.red) }
             }
-            .formPage().navigationTitle("Book").navigationBarTitleDisplayMode(.inline)
+            .formPage().barTitle("Book")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { store.saveBook(book); dismiss() }.disabled(book.title.trimmingCharacters(in: .whitespaces).isEmpty) }
