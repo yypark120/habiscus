@@ -3,6 +3,7 @@ import SwiftUI
 /// Everything about how you eat: the goal, the diet, the numbers, the meals and your own rules.
 struct FoodPlanForm: View {
     @Environment(Store.self) private var store
+    @Environment(\.dynamicTypeSize) private var type
 
     private var style: Binding<EatingStyle> {
         .init(get: { store.settings.food.style }, set: { s in
@@ -15,48 +16,101 @@ struct FoodPlanForm: View {
         let t = store.targets, f = store.settings.food
         Form {
             Section {
-                ForEach(f.track) { n in if let v = t.amount(n) { LabeledContent(n == .carbs && f.netCarbs ? "Net carbs" : n.label, value: (n.isLimit ? "up to " : n == .fiber ? "at least " : n == .fat ? "about " : "") + "\(v.formatted()) \(n.unit)") } }
-                if f.track.contains(.calories) {
-                    if t.burn != t.calories { LabeledContent("Estimated burn", value: "\(t.burn.formatted()) cal") }
-                    if abs(t.poundsPerWeek) >= 0.05 { LabeledContent(t.poundsPerWeek > 0 ? "Expected loss" : "Expected gain", value: "about \(store.settings.bodyUnit.text(abs(t.poundsPerWeek))) a week") }
+                let shown = f.track.filter { t.amount($0) != nil }
+                if !shown.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        LazyVGrid(columns: Array(repeating: .init(.flexible(), alignment: .topLeading), count: type.isAccessibilitySize ? 1 : 3), alignment: .leading, spacing: 8) {
+                            ForEach(shown) { n in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text("\(t.amount(n)!.formatted()) \(n.unit)").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                                    Text((n == .carbs && f.netCarbs ? "Net carbs" : n.label) + (n.isLimit ? ", at most" : n == .fiber ? ", at least" : "")).font(.footnote).foregroundStyle(Palette.soft)
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                        if f.track.contains(.calories) { Text(rate(t)).font(.footnote).foregroundStyle(Palette.soft) }
+                    }
                 }
+                NavigationLink("Weight and height") { BodyForm() }
                 NavigationLink("Numbers and targets") { NumbersForm() }
-            } footer: {
+            } header: { Text("Estimate based on your info") } footer: {
                 if t.holding && t.calories == t.burn && (f.deficit > 0 || f.own(.calories) != nil) { Text("Your weight is already low for your height, so this won't go below what you burn.") }
                 else if t.floored { Text("Raised to your estimated resting burn.") }
             }
-            Section("Goal") {
-                FoodGoalFields()
-                NavigationLink("Weight and height") { BodyForm() }
-            }
-            Section("Diet") {
+            Section { FoodGoalFields() }
+            Section {
                 NavigationLink { DietsForm() } label: { LabeledContent("Diets", value: f.diets.isEmpty ? "None" : f.diets.map(\.label).joined(separator: ", ")) }
                 Picker("Carbs", selection: style) { ForEach(EatingStyle.allCases.filter { $0 != .own || f.style == .own }) { Text($0.label).tag($0) } }
                 if f.own(.carbs) == nil {
-                    Stepper("\(Int((f.carbShare * 100).rounded()))% of calories from carbs", value: .init(get: { Int((f.carbShare * 100).rounded()) }, set: { v in store.updateSettings { $0.food.carbShare = Double(v) / 100 } }), in: 5...70, step: 5)
+                    let share = Int((f.carbShare * 100).rounded())
+                    Stepper(value: .init(get: { share }, set: { v in store.updateSettings { $0.food.carbShare = Double(v) / 100 } }), in: 5...70, step: 5) { Dial("", "\(share)%", "of calories from carbs") }
                 }
-                Toggle("Count net carbs", isOn: store.bind(\.food.netCarbs))
-                Toggle("Leave out sweets", isOn: store.bind(\.food.skipSweets))
-                Toggle("Less oil", isOn: store.bind(\.food.lessOil))
+                FoodHabits()
             }
-            WordList(title: "My own diet goals", prompt: "No soda, veg with dinner…", words: store.bind(\.food.rules), footer: "Shown on Today beside Stuck to my plan.")
-            WordList(title: "Never suggest", prompt: "Add a food or allergen", words: store.bind(\.food.avoid), lowercase: true, footer: "For an allergy, check the label at the hall too.")
             Section {
+                NavigationLink("My own rules and foods to avoid") { FoodRulesForm() }
+                NavigationLink("Meals and dining hall") { MealsForm() }
+            }
+            HealthSection("Estimates, not medical advice. Talk to a doctor or dietitian before a big change.")
+        }
+        .formPage().snug().moreBelow().navigationTitle("Food plan").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func rate(_ t: Targets) -> String {
+        let week = abs(t.poundsPerWeek) < 0.05 ? "" : " Expect to \(t.poundsPerWeek > 0 ? "lose" : "gain") about \(store.settings.bodyUnit.text(abs(t.poundsPerWeek))) a week."
+        return "You burn about \(t.burn.formatted()) cal a day." + week
+    }
+}
+
+/// Small changes to what gets suggested.
+struct FoodHabits: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        Toggle(isOn: store.bind(\.food.netCarbs)) {
+            Text("Count net carbs")
+            Text("Carbs minus fiber").font(.footnote).foregroundStyle(Palette.soft)
+        }
+        Toggle("Less sweets", isOn: store.bind(\.food.skipSweets))
+        Toggle("Less oil", isOn: store.bind(\.food.lessOil))
+    }
+}
+
+struct DiningFields: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        Toggle("Suggest plates from the menus", isOn: store.bind(\.food.menus))
+        if store.settings.food.menus { Picker("Main dining hall", selection: store.bind(\.food.hall)) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } } }
+    }
+}
+
+struct FoodRulesForm: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        Form {
+            WordList(title: "My own rules", prompt: "No soda, veg with dinner…", words: store.bind(\.food.rules), footer: "Shown on Today beside On plan.")
+            WordList(title: "Never suggest", prompt: "Add a food or allergen", words: store.bind(\.food.avoid), lowercase: true, footer: "For an allergy, check the label at the hall too.")
+        }
+        .formPage().snug().navigationTitle("Rules and foods to avoid").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct MealsForm: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let f = store.settings.food
+        Form {
+            Section("Meals I eat") {
                 ForEach(["Breakfast", "Lunch", "Dinner"], id: \.self) { m in
                     Toggle(m, isOn: .init(get: { f.eats.contains(m) }, set: { on in
                         store.updateSettings { $0.food.eats = ["Breakfast", "Lunch", "Dinner"].filter { $0 == m ? on : f.eats.contains($0) } }
                     }))
                     .disabled(f.eats == [m])
                 }
-                Stepper(f.snacks == 0 ? "Snacks: none" : "Snacks: \(f.snacks) cal", value: store.bind(\.food.snacks), in: 0...1000, step: 50)
-            } header: { Text("Meals I eat") }
-            Section("Michigan Dining") {
-                Toggle("Suggest plates from the menus", isOn: store.bind(\.food.menus))
-                if f.menus { Picker("Main dining hall", selection: store.bind(\.food.hall)) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } } }
+                Stepper(value: store.bind(\.food.snacks), in: 0...1000, step: 50) { Dial("Snacks", f.snacks == 0 ? "None" : "\(f.snacks)", f.snacks == 0 ? "" : "cal") }
             }
-            HealthSection("Estimates, not medical advice. Talk to a doctor or dietitian before a big change.")
+            Section("Michigan Dining") { DiningFields() }
         }
-        .formPage().navigationTitle("Food plan")
+        .formPage().snug().navigationTitle("Meals and dining hall").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -87,7 +141,7 @@ struct DietsForm: View {
                 Text("Based on Michigan Dining's labels, allergen lists and dish names. Habiscus can't check certification or cross-contact, so ask the staff if it matters for your faith or an allergy.")
             }
         }
-        .formPage().navigationTitle("Diets").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().moreBelow().navigationTitle("Diets").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -98,11 +152,12 @@ struct NumbersForm: View {
         let auto = Targets(weightLb: store.planWeight, heightIn: store.settings.heightIn, plan: { var p = store.settings.food; p.own = [:]; return p }()), t = store.targets
         Form {
             Section {
-                ForEach(Nutrient.allCases) { n in
-                    Toggle(n.label, isOn: .init(get: { store.settings.food.track.contains(n) }, set: { on in
-                        store.updateSettings { s in s.food.track = Nutrient.allCases.filter { $0 == n ? on : s.food.track.contains($0) } }
-                    }))
+                let on = store.settings.food.track
+                ChipGrid(items: Nutrient.allCases, label: \.label, isOn: on.contains) { n in
+                    Feedback.play(.tap)
+                    store.updateSettings { s in s.food.track = Nutrient.allCases.filter { $0 == n ? !on.contains(n) : on.contains($0) } }
                 }
+                .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
             } header: { Text("Show") } footer: { Text("Turn them all off to log food without any numbers.") }
             if !store.settings.food.track.isEmpty {
                 Section {
@@ -121,7 +176,7 @@ struct NumbersForm: View {
             }
             HealthSection("Estimates, not medical advice.")
         }
-        .formPage().navigationTitle("Numbers and targets").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().navigationTitle("Numbers and targets").navigationBarTitleDisplayMode(.inline)
     }
 }
 

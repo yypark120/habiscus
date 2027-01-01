@@ -21,6 +21,7 @@ enum Demo {
             if $0.goals.habits.count > 1 { $0.goals.habits[1].icon = "🌙"; $0.goals.habits[1].remind = true }
             $0.interests = value("-empty") == nil ? [.design, .data, .habits] : []
         }
+        if value("-blank") != nil { return show(s) } // a phone with nothing logged yet
         let mine = s.settings.goals.habits
         let book = Book(title: "Sample Field Guide", author: "A. Writer", totalPages: 320)
         s.saveBook(book)
@@ -44,6 +45,10 @@ enum Demo {
                 d.reading = [.init(bookID: book.id, pages: isToday ? 4 : 12)]
             }
         }
+        show(s)
+    }
+
+    private static func show(_ s: Store) {
         Feedback.haptics = false
         if let c = value("-case") { s.updateSettings { change(&$0, c) } }
         if let t = value("-tab").flatMap(Router.Tab.init) { Router.shared.tab = t }
@@ -61,7 +66,7 @@ enum Demo {
         case "vegan": s.food.diets = [.vegan]; s.food.eats = ["Lunch", "Dinner"]
         case "gain": s.food.deficit = -300; s.goalWeight = 140
         case "plain": s.food.track = []; s.food.menus = false; s.cards = [.mood, .water, .workouts, .reading, .photos, .food]; s.outfitPhotos = false
-        case "metric": s.bodyUnit = .kg; s.goalWeight = 121; s.goals.readMinutes = 20; s.goals.outdoorMinutes = 30; s.outdoorKind = .walk; s.moodNames = [Mood.allCases[0].rawValue: "Sunny"]; s.creatureNames = ["water": "Bloop"]; s.bookGoal = 3
+        case "metric": s.bodyUnit = .kg; s.goalWeight = 121; s.goals.readMinutes = 20; s.goals.outdoorMinutes = 30; s.outdoorKind = .walk; s.moodNames = [Mood.allCases[0].rawValue: "Sunny"]; s.bookGoal = 3
         default: break
         }
     }
@@ -91,7 +96,12 @@ enum Demo {
         case "reminder": ReminderForm(i: 0)
         case "goals": GoalsForm()
         case "workouts": RoutinesForm()
-        case "creatures": CompanionsForm()
+        case "water": WaterForm()
+        case "look": LookForm()
+        case "challenge": ChallengeForm()
+        case "picks": PickingForm()
+        case "meals": MealsForm()
+        case "books": InterestsForm()
         case "health": HealthPage()
         default: EmptyView()
         }

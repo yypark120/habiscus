@@ -30,7 +30,8 @@ enum TaskKind: String, Codable, CaseIterable, Identifiable {
 }
 
 struct Goals: Codable, Equatable {
-    var waterOz = 128
+    /// About what most adults need from drinks in a day. The original challenge asks for a gallon, 128.
+    var waterOz = 64
     var pages = 10
     var minutes = 45
     /// Set when the outdoor workout has its own length.
@@ -228,6 +229,8 @@ struct Routine: Codable, Identifiable, Equatable {
 
 struct AppSettings: Codable, Equatable {
     var onboarded = false
+    /// Files saved before this existed get their old defaults brought up to date once.
+    var revision = 2
     /// Every start date so far. The last one is the current run.
     var starts = ["2027-01-01"]
     var missRule = MissRule.restart
@@ -270,14 +273,12 @@ struct AppSettings: Codable, Equatable {
     var volume = 1.0
     /// Today's cards in order. Any left out are hidden.
     var cards = TodayCard.allCases
-    var outfitPhotos = true
-    /// Your own names, by TaskKind and Mood raw value.
-    var creatureNames: [String: String] = [:]
+    /// A second photo beside the progress photo.
+    var outfitPhotos = false
+    /// Your own words, by Mood raw value.
     var moodNames: [String: String] = [:]
     /// Off keeps the log out of iCloud and computer backups of the phone.
     var inBackups = false
-    /// TaskKind raw value → image file the user picked to replace that creature.
-    var companionImages: [String: String] = [:]
     var food = FoodPlanSettings()
     /// What book suggestions start from.
     var interests: [Topic] = []
@@ -296,6 +297,13 @@ struct AppSettings: Codable, Equatable {
         func parts(_ b: Int) -> [Int] { [3, 2, 1].map { Int((Double(b) / Double($0)).rounded()) } }
         if sips == parts(bottleOz) { sips = parts(oz) }
         bottleOz = oz; bottleML = metric ? size : nil
+    }
+    /// Brings a file from an older version up to date: the gallon that used to be the default, unless the challenge is under way,
+    /// and outdoor choices that are no longer offered.
+    mutating func modernize(today: String) {
+        if goals.waterOz == 128, !onboarded || start >= today { goals.waterOz = Goals().waterOz }
+        morningRun = true
+        if outdoorKind == .routine { outdoorKind = .run; outdoorRoutine = nil }
     }
     func water(_ oz: Int) -> String { waterUnit.text(oz, bottle: bottleOz) }
     var appearance: Look { get { look ?? (followsSun ? .sun : .phone) } set { look = newValue; followsSun = newValue == .sun } }

@@ -367,7 +367,6 @@ struct SnapshotSheet: View {
 /// A day at a glance, showing only the fields picked when it was saved.
 struct SnapshotCard: View {
     var key: String
-    var compact = false
     @Environment(Store.self) private var store
 
     var body: some View {
@@ -386,7 +385,7 @@ struct SnapshotCard: View {
             if !photos.isEmpty {
                 HStack(spacing: 8) {
                     ForEach(photos, id: \.self) { p in
-                        Color.clear.frame(height: compact ? 170 : 260).overlay { StoredPhoto(name: p, maxPixels: 900) }.clipShape(.rect(cornerRadius: 18))
+                        Color.clear.frame(height: 260).overlay { StoredPhoto(name: p, maxPixels: 900) }.clipShape(.rect(cornerRadius: 18))
                     }
                 }
             }
@@ -410,7 +409,7 @@ struct SnapshotCard: View {
                     }
                 }
             }
-            if !compact, f.contains(.food) {
+            if f.contains(.food) {
                 let pics = d.meals.compactMap(\.photo)
                 if !pics.isEmpty {
                     LazyVGrid(columns: [.init(.adaptive(minimum: 90))]) {

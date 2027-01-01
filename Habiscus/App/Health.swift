@@ -33,7 +33,7 @@ struct HealthPage: View {
                 Text("75 Hard is a strict challenge, not a medical program. You can lower any goal, or turn it off, in Daily goals.")
             }
             Section("Water") {
-                Text("A gallon a day is more than most people need. Spread it out, and don't drink a lot at once.")
+                Text("The app starts at 64 oz. The original challenge asks for a gallon, which is more than most people need. Spread it out, and don't drink a lot at once.")
                 Text("Ask a doctor about your goal if you have heart, kidney or liver disease, or take water pills or antidepressants. Some of these make low blood sodium more likely.")
                 Text("Headache, nausea or confusion after drinking a lot of water can mean low sodium. Get medical help.")
             }

@@ -55,7 +55,9 @@ final class Store {
         if mine, let url = Bundle.main.url(forResource: "personal", withExtension: "json"), let data = try? Data(contentsOf: url) {
             do { settings = try Tolerant.decode(data, over: settings) } catch { saveError = "personal.json couldn't be read: \(error.localizedDescription)" }
         }
-        settings = read(root.appending(path: "settings.json"), over: settings) ?? settings
+        let file = root.appending(path: "settings.json")
+        let old = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }.map { $0["revision"] == nil } ?? false
+        settings = read(file, over: settings) ?? settings
         if let data = try? Data(contentsOf: root.appending(path: "books.json")) {
             let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
             books = (try? dec.decode([Book].self, from: data)) ?? []
@@ -65,6 +67,7 @@ final class Store {
             let key = f.deletingPathExtension().lastPathComponent
             if let d = read(f, over: DayLog(key: key, goals: Goals())) { days[key] = d }
         }
+        if old { updateSettings { $0.modernize(today: today) } }
     }
 
     private func read<T: Codable>(_ url: URL, over fallback: T) -> T? {
@@ -110,9 +113,12 @@ final class Store {
     }
 
     func updateSettings(_ change: (inout AppSettings) -> Void) {
+        // Changed on a copy, because the change may itself read the settings.
         let before = settings
-        change(&settings)
-        guard settings != before else { return }
+        var new = settings
+        change(&new)
+        guard new != before else { return }
+        settings = new
         write(settings, root.appending(path: "settings.json"))
         if settings.inBackups != before.inBackups { markAll() }
         applyFeedback()
@@ -241,14 +247,14 @@ final class Store {
         if let old { deletePhoto(old) }
     }
 
-    func storeImage(_ image: UIImage, prefix: String, keepTransparency: Bool = false) -> String? {
+    func storeImage(_ image: UIImage, prefix: String) -> String? {
         let side = max(image.size.width, image.size.height) * image.scale
         let k = min(1, 2000 / max(side, 1))
         let size = CGSize(width: image.size.width * image.scale * k, height: image.size.height * image.scale * k)
-        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = !keepTransparency
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1; fmt.opaque = true
         let small = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in image.draw(in: .init(origin: .zero, size: size)) }
-        let name = "\(prefix)-\(UUID().uuidString.prefix(8)).\(keepTransparency ? "png" : "jpg")"
-        guard let data = keepTransparency ? small.pngData() : small.jpegData(compressionQuality: 0.85) else { return nil }
+        let name = "\(prefix)-\(UUID().uuidString.prefix(8)).jpg"
+        guard let data = small.jpegData(compressionQuality: 0.85) else { return nil }
         do {
             try data.write(to: photosDir.appending(path: name), options: [.atomic, .completeFileProtection])
             return name

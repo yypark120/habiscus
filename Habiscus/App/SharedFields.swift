@@ -21,11 +21,10 @@ struct LookPicker: View {
     private enum Mode: String, CaseIterable { case automatic = "Automatic", light = "Light", dark = "Dark" }
     var body: some View {
         let look = store.settings.appearance
-        Picker("Light and dark", selection: .init(get: { look == .light ? Mode.light : look == .dark ? .dark : .automatic }, set: { m in
+        Segments("Light and dark", selection: .init(get: { look == .light ? Mode.light : look == .dark ? .dark : .automatic }, set: { m in
             Feedback.play(.tap)
-            store.updateSettings { $0.appearance = m == .light ? .light : m == .dark ? .dark : .sun }
-        })) { ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-            .pickerStyle(.segmented).labelsHidden()
+            Fader.fade { store.updateSettings { $0.appearance = m == .light ? .light : m == .dark ? .dark : .sun } }
+        }), Mode.allCases.map { ($0, $0.rawValue) })
         if full, look == .sun || look == .phone {
             Picker("Automatic follows", selection: store.bind(\.appearance)) { ForEach([Look.sun, .phone]) { Text($0.label).tag($0) } }
         }
@@ -50,8 +49,8 @@ struct WorkoutLengths: View {
     @Environment(Store.self) private var store
     var body: some View {
         let g = store.settings.goals
-        Stepper("Main workout: \(g.minutes) min", value: .init(get: { g.minutes }, set: { v in store.updateSettings { $0.goals.outdoorMinutes = $0.goals.length(.outdoor); $0.goals.minutes = v } }), in: 5...180, step: 5)
-        Stepper("Outdoor workout: \(g.length(.outdoor)) min", value: .init(get: { g.length(.outdoor) }, set: { v in store.updateSettings { $0.goals.outdoorMinutes = v } }), in: 5...180, step: 5)
+        Stepper(value: .init(get: { g.minutes }, set: { v in store.updateSettings { $0.goals.outdoorMinutes = $0.goals.length(.outdoor); $0.goals.minutes = v } }), in: 5...180, step: 5) { Dial("Main workout", "\(g.minutes)", "min") }
+        Stepper(value: .init(get: { g.length(.outdoor) }, set: { v in store.updateSettings { $0.goals.outdoorMinutes = v } }), in: 5...180, step: 5) { Dial("Outdoor workout", "\(g.length(.outdoor))", "min") }
     }
 }
 
@@ -62,8 +61,8 @@ struct ReadingGoal: View {
         let g = store.settings.goals
         Picker("Count reading in", selection: .init(get: { g.readMinutes != nil }, set: { m in store.updateSettings { $0.goals.readMinutes = m ? 20 : nil } })) { Text("Pages").tag(false); Text("Minutes").tag(true) }
         if let m = g.readMinutes {
-            Stepper("Reading: \(m) minutes", value: .init(get: { m }, set: { v in store.updateSettings { $0.goals.readMinutes = v } }), in: 5...240, step: 5)
-        } else { Stepper("Reading: \(g.pages) pages", value: store.bind(\.goals.pages), in: 1...200) }
+            Stepper(value: .init(get: { m }, set: { v in store.updateSettings { $0.goals.readMinutes = v } }), in: 5...240, step: 5) { Dial("Read", "\(m)", m == 1 ? "minute" : "minutes") }
+        } else { Stepper(value: store.bind(\.goals.pages), in: 1...200) { Dial("Read", "\(g.pages)", g.pages == 1 ? "page" : "pages") } }
     }
 }
 
@@ -73,40 +72,23 @@ struct MainWorkoutFields: View {
     var body: some View {
         Picker("Equipment", selection: store.bind(\.equipment)) { ForEach(Equipment.allCases) { Text($0.label).tag($0) } }
         Picker("Main workout", selection: store.bind(\.mainPlan)) {
-            Text("My routines in turn").tag(MainPlan.rotate)
+            Text("My routines in order").tag(MainPlan.rotate)
             Text("By weekday").tag(MainPlan.week)
             Text("Pick for me").tag(MainPlan.pick)
         }
     }
 }
 
-/// What the outdoor workout starts as.
+/// What the outdoor workout is, and how much of it to spend at full effort.
 struct OutdoorStart: View {
     @Environment(Store.self) private var store
-    private enum Outdoor: Hashable { case kind(OutdoorKind), mine(UUID), pick }
-    private var outdoor: Binding<Outdoor> {
-        .init(get: {
-            let s = store.settings
-            return !s.morningRun ? .pick : s.outdoorKind == .routine ? s.outdoorRoutine.map { .mine($0) } ?? .pick : .kind(s.outdoorKind)
-        }, set: { o in store.updateSettings { s in
-            s.morningRun = o != .pick
-            switch o {
-            case .kind(let k): s.outdoorKind = k
-            case .mine(let id): s.outdoorKind = .routine; s.outdoorRoutine = id
-            case .pick: break
-            }
-        } })
-    }
-
     var body: some View {
-        let s = store.settings
-        Picker("Start with", selection: outdoor) {
-            Text("Run").tag(Outdoor.kind(.run)); Text("Walk").tag(Outdoor.kind(.walk)); Text("Bike ride").tag(Outdoor.kind(.ride))
-            ForEach(s.routines.filter { !$0.text.isEmpty }) { Text($0.name).tag(Outdoor.mine($0.id)) }
-            Text("Pick for me").tag(Outdoor.pick)
-        }
-        if s.morningRun, [.run, .ride].contains(s.outdoorKind) {
-            Stepper("\(s.outdoorKind == .run ? "Run" : "Ride") for \(min(s.outdoorActive, s.goals.length(.outdoor))) min", value: .init(get: { min(s.outdoorActive, s.goals.length(.outdoor)) }, set: { v in store.updateSettings { $0.outdoorActive = v } }), in: 5...max(5, s.goals.length(.outdoor)), step: 5)
+        let s = store.settings, most = s.goals.length(.outdoor), active = min(s.outdoorActive, most)
+        Segments("Outdoor workout", selection: store.bind(\.outdoorKind), [(.run, "Run"), (.walk, "Walk"), (.ride, "Bike")])
+        if s.outdoorKind != .walk {
+            Stepper(value: .init(get: { active }, set: { v in store.updateSettings { $0.outdoorActive = v } }), in: 5...max(5, most), step: 5) {
+                Dial(s.outdoorKind == .run ? "Run for" : "Ride for", "\(active)", "min")
+            }
         }
     }
 }
@@ -124,7 +106,7 @@ struct FoodGoalFields: View {
         Picker("I want to", selection: goal) { Text("Lose weight").tag(Goal.lose); Text("Stay the same").tag(Goal.stay); Text("Gain weight").tag(Goal.gain) }
         if f.own(.calories) != nil { Text("You set your own calories, so the goal doesn't change them.").font(.subheadline).foregroundStyle(Palette.soft) }
         else if f.deficit != 0 {
-            Stepper("\(abs(f.deficit)) cal \(f.deficit > 0 ? "under" : "over") what I burn", value: .init(get: { abs(f.deficit) }, set: { v in store.updateSettings { $0.food.deficit = f.deficit > 0 ? v : -v } }), in: 50...1000, step: 50)
+            Stepper(value: .init(get: { abs(f.deficit) }, set: { v in store.updateSettings { $0.food.deficit = f.deficit > 0 ? v : -v } }), in: 50...1000, step: 50) { Dial("", "\(abs(f.deficit))", "cal \(f.deficit > 0 ? "under" : "over") what I burn") }
         }
         Picker("Activity", selection: store.bind(\.food.activity)) {
             Text("Mostly sitting").tag(1.2)

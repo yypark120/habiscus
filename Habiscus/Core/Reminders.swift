@@ -64,7 +64,7 @@ enum ReminderPlanner {
         for offset in 0..<14 {
             let key = Day.adding(offset, to: first)
             var batch: [PlannedNotification] = []
-            for r in settings.reminders where r.on && r.days?.contains(Day.weekday(key)) != false {
+            for r in settings.reminders where r.on && (r.kind != .outfitPhoto || settings.outfitPhotos) && r.days?.contains(Day.weekday(key)) != false {
                 let times = r.times.sorted()
                 for (i, t) in times.enumerated() {
                     let when = moment(t, key)

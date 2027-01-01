@@ -26,6 +26,8 @@ struct Critter: View {
     var onHill = false
     /// The patch of grass it stands in. The grass never moves with the creature.
     var grass = true
+    /// A soft shadow under the feet, for standing on a hill without its own grass.
+    var shaded = false
     /// Where it is being dragged to, and whether it is in hand.
     var pull = CGSize.zero
     var held = false
@@ -37,9 +39,8 @@ struct Critter: View {
     /// How far down the picture the feet are. The rest is grass.
     nonisolated static let feet = 0.82
 
-    /// The name you gave it, or its own.
-    static func name(_ k: TaskKind) -> String { Store.shared.settings.creatureNames[k.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? original(k) }
-    static func original(_ k: TaskKind) -> String {
+    /// Only shown where you pick an app icon.
+    static func name(_ k: TaskKind) -> String {
         switch k {
         case .water: "Dewey"
         case .main: "Oakley"
@@ -65,16 +66,20 @@ struct Critter: View {
         return (m.0 * k, m.1 * k, m.2 * k)
     }
 
-    private var own: UIImage? { Store.shared.settings.companionImages[kind.rawValue].flatMap { Store.shared.image($0, maxPixels: 300) } }
     /// One layer of the picture: "-grass", "" for the creature, or "-front" for the blades in front of its feet.
     private func layer(_ part: String) -> some View {
         Image("\(kind.rawValue)-\(awake ? "awake" : "asleep")\(part)\(onHill ? daypart.suffix : "")").resizable().scaledToFit()
     }
 
     var body: some View {
-        let grass = grass && own == nil
         ZStack {
             if grass { layer("-grass").transition(.opacity) }
+            if shaded {
+                GeometryReader { g in
+                    Ellipse().fill(.black.opacity(0.5)).frame(width: g.size.width * 0.46, height: g.size.width * 0.1).blur(radius: g.size.width * 0.03).position(x: g.size.width / 2, y: g.size.height * (Self.feet + 0.005))
+                }
+                .opacity(up && pull == .zero ? 1 : 0)
+            }
             creature
                 .scaleEffect(up || still ? 1 : 0.1, anchor: .init(x: 0.5, y: Self.feet)).opacity(up ? 1 : 0)
                 .scaleEffect(x: held && !still ? 0.95 : 1, y: held && !still ? 1.07 : 1, anchor: .bottom)
@@ -118,10 +123,8 @@ struct Critter: View {
         } else { picture }
     }
 
-    /// Your own picture if you chose one. The rest come from tools/render_art.swift, with one version for each time of day.
-    @ViewBuilder private var picture: some View {
-        if let own { Image(uiImage: own).resizable().scaledToFit().saturation(awake ? 1 : 0.2).opacity(awake ? 1 : 0.75) } else { layer("") }
-    }
+    /// The pictures come from tools/render_art.swift, with one version for each time of day.
+    private var picture: some View { layer("") }
 }
 
 /// A creature you can play with. Tap it and it reacts and says something. Hold it to pick it up and drag it about.
@@ -144,7 +147,7 @@ struct PlayfulCritter: View {
     @State private var dropped = Date.distantPast
 
     var body: some View {
-        Critter(kind: kind, awake: awake, lively: true, nudge: hops + nudge, onHill: onHill, grass: grass, pull: pull, held: held, up: up || sprout == nil)
+        Critter(kind: kind, awake: awake, lively: true, nudge: hops + nudge, onHill: onHill, grass: grass, shaded: onHill && !grass, pull: pull, held: held, up: up || sprout == nil)
             .onAppear { if let sprout, !up { withAnimation(.spring(duration: 0.55, bounce: 0.4).delay(0.1 + Double(sprout) * 0.06)) { up = true } } }
             .frame(width: size, height: size)
             .contentShape(.rect.inset(by: size * 0.14))
@@ -198,43 +201,62 @@ private struct PickUp: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The hill behind a tab's title, with that tab's creatures standing on it.
+/// The hill behind a tab's title, with that tab's creatures standing beside it.
 struct HillHeader<Extra: View>: View {
-    struct Actor: Identifiable { var kind: TaskKind, awake: Bool, size = 130.0; var id: TaskKind { kind } }
+    struct Actor: Identifiable { var kind: TaskKind, awake: Bool, size = 104.0; var id: TaskKind { kind } }
     var title: String
     var cast: [Actor]
     @ViewBuilder var extra: Extra
+    @Environment(Router.self) private var router
 
-    private let height = 226.0, ground = 196.0
+    private let height = 158.0, ground = 142.0
 
     var body: some View {
         Color.clear.frame(height: height)
-            .overlay(alignment: .top) { Hill().offset(y: -70) }
-            .overlay(alignment: .bottom) { LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom).frame(height: 44) }
+            .overlay(alignment: .top) { Hill().offset(y: -110) }
+            .overlay(alignment: .bottom) { LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom).frame(height: 30) }
             .clipped()
             .overlay(alignment: .topTrailing) {
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(cast) { a in
                         PlayfulCritter(kind: a.kind, awake: a.awake, size: a.size, onHill: true, sprout: cast.firstIndex { $0.kind == a.kind })
+                            .opacity(router.flight?.kind == a.kind ? 0 : 1)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { router.landing[a.kind] = $0 }
                             .alignmentGuide(.bottom) { $0.height * Critter.feet }
                             .padding(.horizontal, -a.size * 0.14)
                     }
                 }
-                .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : 104) // clear of the buttons
+                .frame(height: ground, alignment: .bottom).padding(.trailing, Extra.self == EmptyView.self ? 22 : 112) // clear of the buttons
             }
             .overlay(alignment: .topLeading) {
                 HStack {
-                    Text(title).crayon(.largeTitle).foregroundStyle(Palette.sky).accessibilityAddTraits(.isHeader)
+                    Text(title).crayon(.largeTitle).dynamicTypeSize(...DynamicTypeSize.xLarge).foregroundStyle(Palette.sky).accessibilityAddTraits(.isHeader)
                     Spacer()
                     extra
                 }
-                .frame(height: 44).padding(.top, 62).padding(.horizontal, 22)
+                .frame(height: 44).padding(.top, 66).padding(.horizontal, 20)
             }
             .animation(.snappy, value: cast.map(\.size))
     }
 }
 extension HillHeader where Extra == EmptyView {
     init(title: String, cast: [Actor]) { self.init(title: title, cast: cast) { EmptyView() } }
+}
+
+/// A creature on its way from Today to its own tab.
+struct Flight: Equatable { var kind: TaskKind, awake: Bool, at: CGRect }
+
+/// Draws the creature in flight, over everything.
+struct FlightPath: View {
+    @Environment(Router.self) private var router
+    var body: some View {
+        GeometryReader { _ in
+            if let f = router.flight {
+                Critter(kind: f.kind, awake: f.awake, onHill: true, grass: false).frame(width: f.at.width, height: f.at.height).position(x: f.at.midX, y: f.at.midY)
+            }
+        }
+        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
 }
 
 /// An empty screen: a sleeping creature and what to do about it.
@@ -244,20 +266,10 @@ struct Nobody: View {
     var text: String
     var body: some View {
         VStack(spacing: 4) {
-            PlayfulCritter(kind: kind, awake: false, size: 150)
+            PlayfulCritter(kind: kind, awake: false, size: 110)
             Text(title).crayon(.title3).foregroundStyle(Palette.ink)
             Text(text).font(.subheadline).foregroundStyle(Palette.soft).multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.bottom, 24)
-    }
-}
-
-/// A creature on a light disc, so the dark ones show up on any page.
-struct DiscCritter: View {
-    var kind: TaskKind
-    var size: Double
-    var body: some View {
-        PlayfulCritter(kind: kind, awake: true, size: size)
-            .background(Circle().fill(Color(red: 0.74, green: 0.86, blue: 0.80)))
+        .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.bottom, 12)
     }
 }

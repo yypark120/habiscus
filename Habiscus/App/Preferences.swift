@@ -18,7 +18,7 @@ struct BodyForm: View {
             }
             HealthSection("Calorie and protein targets are estimates, not medical advice.")
         }
-        .formPage().navigationTitle("Weight and height").fittingTitle()
+        .formPage().snug().navigationTitle("Weight and height").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -29,9 +29,9 @@ struct BodyFields: View {
         Picker("Units", selection: store.bind(\.bodyUnit)) { ForEach(BodyUnit.allCases) { Text($0.label).tag($0) } }
         WeightField(label: "Starting weight", value: store.bind(\.startWeight))
         if u == .lb {
-            Stepper("Height: \(u.height(store.settings.heightIn))", value: store.bind(\.heightIn), in: 48...90, step: 0.5)
+            Stepper(value: store.bind(\.heightIn), in: 48...90, step: 0.5) { Dial("Height", u.height(store.settings.heightIn)) }
         } else {
-            Stepper("Height: \(u.height(store.settings.heightIn))", value: .init(get: { Int((store.settings.heightIn * 2.54).rounded()) }, set: { v in store.updateSettings { $0.heightIn = Double(v) / 2.54 } }), in: 122...229)
+            Stepper(value: .init(get: { Int((store.settings.heightIn * 2.54).rounded()) }, set: { v in store.updateSettings { $0.heightIn = Double(v) / 2.54 } }), in: 122...229) { Dial("Height", u.height(store.settings.heightIn)) }
         }
     }
 }
@@ -74,10 +74,10 @@ struct TodayCardsForm: View {
                     }
                 }
             }
-            Section { Toggle("Outfit photos", isOn: store.bind(\.outfitPhotos)) }
+            Section { Toggle("Add an outfit photo", isOn: store.bind(\.outfitPhotos)) }
         }
         .environment(\.editMode, .constant(.active))
-        .formPage().navigationTitle("Cards on Today").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().navigationTitle("Cards on Today").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -95,7 +95,7 @@ struct MoodForm: View {
             } footer: { Text("Also used in the mood reminder.") }
             HealthSection("The mood check-in is a diary, not a screening.")
         }
-        .formPage().navigationTitle("Mood words")
+        .formPage().snug().navigationTitle("Mood words").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -104,13 +104,13 @@ struct RemindersForm: View {
     var body: some View {
         Form {
             Section {
-                ForEach(store.settings.reminders.indices, id: \.self) { i in
+                ForEach(store.settings.reminders.indices.filter { store.settings.reminders[$0].kind != .outfitPhoto || store.settings.outfitPhotos }, id: \.self) { i in
                     let r = store.settings.reminders[i]
                     NavigationLink { ReminderForm(i: i) } label: { LabeledContent(Reminder.label(r.kind), value: r.on ? summary(r) : "Off") }
                 }
             } footer: { Text("Habits have their own reminders, in Habits.") }
         }
-        .formPage().navigationTitle("Reminders")
+        .formPage().snug().navigationTitle("Reminders").navigationBarTitleDisplayMode(.inline)
     }
     private func summary(_ r: Reminder) -> String {
         let t = r.times.count == 1 ? Day.at(minutes: r.times[0], on: store.today).formatted(date: .omitted, time: .shortened) : "\(r.times.count) times"

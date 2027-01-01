@@ -6,7 +6,7 @@ There is no account, and nothing you log is uploaded. Your log stays on your pho
 
 ## What it does
 
-- **75 Hard:** a gallon of water, two 45-minute workouts, a food plan, 10 pages of reading and a progress photo. Each of the six tasks has a small garden creature asleep on a hill, and it wakes up when you finish the task. A missed day sends you back to day 1 unless you change that in Settings.
+- **75 Hard:** water, two 45-minute workouts, a food plan, 10 pages of reading and a progress photo. Each of the six tasks has a small garden creature asleep on a hill, and it wakes up when you finish the task. The water goal starts at 64 oz, and you can change it. A missed day sends you back to day 1 unless you change that in Settings.
 - **Habits:** add your own, such as skincare or a study block. Choose the name, icon or emoji, type (done or not, count, minutes, checklist), how often, time of day and reminders. You decide whether a missed habit breaks your 75 Hard count.
 - **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. The targets come from the weight, height and goal you type in.
 - **Eating out or at home:** take a photo and the app guesses the foods and amounts. You can correct all of it, or search the USDA food list yourself.
@@ -21,16 +21,16 @@ The first time you open the app, a short setup explains each tab and asks for it
 - **Food:** lose, stay the same or gain, with your own pace. Set how many carbs you want, including keto and net carbs, or type in your own calories and nutrients. You can choose which numbers to show, or hide them all.
 - **Diets:** vegetarian, vegan, pescatarian, halal, kosher, gluten free, dairy free, nut free and others. You can also add your own rules and foods to avoid.
 - **Workouts:** how long each one lasts, what you do outdoors, which kinds the app can pick, and exercises to leave out.
-- **Everything else:** pounds or kilograms, a goal weight, pages or minutes of reading, a book goal, reminder times, days and wording, and the order of the cards on the Today screen.
-- **Creatures:** rename them, use your own pictures, and pick one for the app icon. They move when you tap or drag them, and each has its own kind of sound, such as bubbles, whistles or knocks on wood. Sounds, creature voices and haptics have separate switches.
+- **Everything else:** pounds or kilograms, a goal weight, the water goal, pages or minutes of reading, a book goal, reminder times, days and wording, and the order of the cards on the Today screen.
+- **Creatures:** pick one for the app icon. They move when you tap or drag them, and each has its own kind of sound, such as bubbles, whistles or knocks on wood. Sounds, creature voices and haptics have separate switches.
 
 Diets go by Michigan Dining's own labels, allergen lists and dish names. The app can't check halal or kosher certification or cross-contact, so ask the dining staff if that matters to you. Few dishes are labeled kosher: 15 of 532 dishes on the January 13, 2027 menus of eight halls.
 
-The hill has morning, midday, evening and night light, and the app goes dark at night. It works out sunrise and sunset from your phone's clock and time zone, so it never asks for your location. Under **Light and dark** in Settings you can choose light, dark or automatic. Automatic follows the time of day, or your iPhone's setting if you'd rather.
+The hill has morning, midday, evening and night light, and the app goes dark at night. It works out sunrise and sunset from your phone's clock and time zone, so it never asks for your location. Under **Look and sound** in Settings you can choose light, dark or automatic. Automatic follows the time of day, or your iPhone's setting if you'd rather.
 
 ## Health and safety
 
-Habiscus gives general guidelines, not medical advice. 75 Hard is strict: two workouts a day, a gallon of water and no days off. Talk to a doctor first if you have a health condition, take medication, or have had an eating disorder. **Health and safety** in Settings has more, with links to sources. The app won't set a food target below the calories it estimates your body uses at rest, and it won't suggest eating less than you burn if your BMI is under 20.
+Habiscus gives general guidelines, not medical advice. 75 Hard is strict: two workouts a day and no days off. The original also asks for a gallon of water a day; the app starts at 64 oz instead. Talk to a doctor first if you have a health condition, take medication, or have had an eating disorder. **Health and safety** in Settings has more, with links to sources. The app won't set a food target below the calories it estimates your body uses at rest, and it won't suggest eating less than you burn if your BMI is under 20.
 
 ## Install
 

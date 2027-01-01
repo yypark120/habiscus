@@ -157,12 +157,12 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Set(eve.map(\.id)).count, eve.count)
 
         var d = DayLog(key: "2027-01-01", goals: Goals())
-        d.water = [.init(oz: 50)]; d.mood = .okay
+        d.water = [.init(oz: 25)]; d.mood = .okay
         let p = ReminderPlanner.plan(settings: s, days: [d.key: d], now: date("2027-01-01 08:45"))
         let ids = p.map(\.id).filter { $0.hasPrefix("2027-01-01") }
-        XCTAssertFalse(ids.contains("2027-01-01-water-540"))   // 21 oz pace met
-        XCTAssertFalse(ids.contains("2027-01-01-water-660"))   // 42 oz pace met
-        XCTAssertTrue(ids.contains("2027-01-01-water-780"))    // 64 oz not yet
+        XCTAssertFalse(ids.contains("2027-01-01-water-540"))   // 10 oz pace met
+        XCTAssertFalse(ids.contains("2027-01-01-water-660"))   // 21 oz pace met
+        XCTAssertTrue(ids.contains("2027-01-01-water-780"))    // 32 oz not yet
         XCTAssertFalse(ids.contains { $0.contains("mood") })
     }
 

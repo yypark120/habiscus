@@ -38,6 +38,7 @@ enum Palette {
     static let soft = Color(0x5A6B5C, 0xA3B3A2)
     static let moss = Color(0x3B7241, 0x8CC98A)
     static let well = Color(0xE1EAD2, 0x2A392F)
+    static let thumb = Color(0xFFFFFF, 0x4A5E50)
     static let water = Color(0x276D8B, 0x6DC0DE)
     static let clay = Color(0xA04F34, 0xE99A78)
     static let sun = Color(0x885E0E, 0xF0C65C)
@@ -68,7 +69,7 @@ struct Card<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty { HStack(spacing: 8) {
                 Text(title).crayon(.title3)
                 if done {
@@ -81,7 +82,7 @@ struct Card<Content: View>: View {
             content
         }
         .foregroundStyle(Palette.ink)
-        .padding(18)
+        .padding(.horizontal, 16).padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.card, in: .rect(cornerRadius: 26))
         .overlay(alignment: .topTrailing) {
@@ -97,7 +98,7 @@ struct Meter: View {
     /// A creature that walks along the bar as it fills.
     var walker: TaskKind?
     var walking = false
-    private let size = 84.0
+    private let size = 64.0
     var body: some View {
         GeometryReader { g in
             let x = g.size.width * min(max(value, 0), 1)
@@ -112,7 +113,7 @@ struct Meter: View {
                 }
             }
         }
-        .frame(height: 12)
+        .frame(height: 10)
         .padding(.top, walker == nil ? 0 : size * 0.62)
         .animation(.spring(duration: 0.5, bounce: 0.2), value: value)
         .accessibilityHidden(true)

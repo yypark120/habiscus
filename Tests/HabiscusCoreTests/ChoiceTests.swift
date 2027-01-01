@@ -125,6 +125,21 @@ final class ChoiceTests: XCTestCase {
         XCTAssertEqual(try Tolerant.decode(Tolerant.encode(s), over: AppSettings()), s)
     }
 
+    /// The old gallon default drops to the new one before the challenge starts, and never during it.
+    func testOldGallonGoalIsLowered() {
+        var s = AppSettings(); s.onboarded = true; s.starts = ["2027-01-01"]; s.goals.waterOz = 128; s.morningRun = false; s.outdoorKind = .routine
+        var under = s; under.modernize(today: "2027-01-05"); XCTAssertEqual(under.goals.waterOz, 128)
+        s.modernize(today: "2026-12-31"); XCTAssertEqual(s.goals.waterOz, 64); XCTAssertEqual(s.outdoorKind, .run); XCTAssertNotNil(s.outdoorStart)
+        s.goals.waterOz = 100; s.modernize(today: "2026-12-31"); XCTAssertEqual(s.goals.waterOz, 100)
+    }
+    func testOutfitReminderNeedsOutfitPhotos() {
+        var s = AppSettings(); s.starts = ["2027-01-01"]; s.reminders = [.init(kind: .outfitPhoto, times: [570])]
+        let now = Day.at(minutes: 480, on: "2027-01-02")
+        XCTAssertFalse(ReminderPlanner.plan(settings: s, days: [:], now: now).contains { $0.id.contains("outfit") })
+        s.outfitPhotos = true
+        XCTAssertTrue(ReminderPlanner.plan(settings: s, days: [:], now: now).contains { $0.id.contains("outfit") })
+    }
+
     /// Every diet should get a plate at lunch and dinner from a real menu, even with no labeled mains.
     /// Kosher and paleo are left out: some halls have nothing that fits.
     func testDietsStillGetPlates() {

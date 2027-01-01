@@ -32,6 +32,27 @@ final class Router {
     /// Bumped to bring the habits card on Today into view.
     var toHabits = 0
 
+    /// The creature crossing from Today to a tab, and where each one stands in its own tab.
+    var flight: Flight?
+    @ObservationIgnored var landing: [TaskKind: CGRect] = [:]
+
+    /// Opens a creature's tab, with the creature hopping across while the two screens fade into each other.
+    func visit(_ task: TaskKind, key: String, from: CGRect, awake: Bool) {
+        guard [.main, .outdoor, .diet].contains(task) else { return open(task, key: key) }
+        let still = UIAccessibility.isReduceMotionEnabled
+        Fader.fade(0.4) { if !still { flight = .init(kind: task, awake: awake, at: from) }; open(task, key: key) }
+        guard !still else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(40)) // the tab lays itself out first
+            for _ in 0..<12 where landing[task] == nil { try? await Task.sleep(for: .milliseconds(25)) }
+            if let to = landing[task] {
+                withAnimation(.spring(duration: 0.5, bounce: 0.22)) { flight?.at = to }
+                try? await Task.sleep(for: .milliseconds(560))
+            }
+            flight = nil
+        }
+    }
+
     func openHabits() { Store.shared.refreshDay(); sheet = nil; tab = .today; toHabits += 1 }
     func openBooks() { sheet = nil; journey = .books; tab = .journey }
 
@@ -97,11 +118,12 @@ struct RootView: View {
                     Tab("Journey", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill", value: .journey) { JourneyView() }
                     Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabBarMinimizeBehavior(.never)
                 .transition(.opacity)
             } else {
                 OnboardingView().transition(.opacity)
             }
+            FlightPath()
         }
         .sheet(item: $router.sheet) { SheetView(sheet: $0).scrollDismissesKeyboard(.immediately) }
         .scrollDismissesKeyboard(.immediately) // number pads have no return key
@@ -110,12 +132,11 @@ struct RootView: View {
         }
         .environment(\.daypart, look == .sun ? sun : sun.fitting(dark: look == .phone ? scheme == .dark : look == .dark))
         .preferredColorScheme(shade)
-        .onChange(of: router.tab) { Feedback.play(.tap) }
         .onChange(of: phase, initial: true) { _, p in
             if p == .active { Feedback.ready(); sun = Self.now; store.refreshDay(); Notifier.reschedule(store) }
         }
         .task { // notices the day turning over and the light changing while the app is open
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); store.refreshDay(); withAnimation(.easeInOut(duration: 2)) { sun = Self.now } }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); store.refreshDay(); if sun != Self.now { Fader.fade(1.5) { sun = Self.now } } }
         }
     }
 }

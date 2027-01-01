@@ -28,7 +28,6 @@ struct HabitIcon: View {
 /// The day's own habits, in the order of the day.
 struct HabitsCard: View {
     var key: String
-    var edit: () -> Void
     @Environment(Store.self) private var store
 
     var body: some View {
@@ -38,10 +37,71 @@ struct HabitsCard: View {
                 Text("Nothing due today.").font(.subheadline).foregroundStyle(Palette.soft)
             }
             ForEach(due) { h in HabitRow(habit: h, key: key) }
-            if key == store.today {
-                Button(log.goals.habits.isEmpty ? "Add a habit" : "Edit habits", systemImage: log.goals.habits.isEmpty ? "plus" : "slider.horizontal.3", action: edit).buttonStyle(.glass)
+        }
+    }
+}
+
+/// A habit as one round button. Tap it to move it along. Hold it to take that back.
+struct HabitChip: View {
+    var habit: Habit
+    var key: String
+    @Environment(Store.self) private var store
+
+    private func change(_ sound: Feedback.Moment = .tap, _ f: @escaping (inout DayLog) -> Void) {
+        Feedback.play(sound)
+        withAnimation(.snappy) { store.update(key, f) }
+    }
+
+    var body: some View {
+        let log = store.log(key), done = log.isDone(habit), amount = log.progress(habit)
+        Group {
+            if habit.kind == .steps {
+                Menu {
+                    ForEach(habit.steps, id: \.self) { s in
+                        Toggle(s, isOn: .init(get: { store.log(key).entry(habit).steps.contains(s) }, set: { _ in change(.rustle) { $0.toggle(habit, step: s) } }))
+                    }
+                    Button(done ? "Clear" : "Mark all done") { change { $0.set(habit, done: !done) } }
+                } label: { face(done, amount) }
+            } else {
+                Button {
+                    change { d in
+                        switch habit.kind {
+                        case _ where done: d.set(habit, done: false)
+                        case .count: d.set(habit, amount: amount + 1)
+                        case .minutes: d.set(habit, amount: amount + 5)
+                        default: d.set(habit, done: true)
+                        }
+                    }
+                } label: { face(done, amount) }
+                .contextMenu {
+                    if !done { Button("Mark done", systemImage: "checkmark") { change { $0.set(habit, done: true) } } }
+                    if amount > 0 {
+                        if habit.kind == .count { Button("Take one back", systemImage: "minus") { change { $0.set(habit, amount: amount - 1) } } }
+                        if habit.kind == .minutes { Button("Take 5 min back", systemImage: "minus") { change { $0.set(habit, amount: amount - 5) } } }
+                        Button("Clear", systemImage: "arrow.uturn.backward") { change { $0.set(habit, done: false) } }
+                    }
+                    if !habit.note.isEmpty { Text(habit.note) }
+                }
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(habit.title).accessibilityValue(done ? "Done" : habit.kind == .check ? "Not done" : "\(amount) of \(habit.goal)")
+    }
+
+    private func face(_ done: Bool, _ amount: Int) -> some View {
+        VStack(spacing: 3) {
+            HabitIcon(habit: habit, size: 40)
+                .overlay {
+                    if amount > 0 || done {
+                        Circle().trim(from: 0, to: done ? 1 : Double(amount) / Double(max(habit.goal, 1))).stroke(habit.tint.color, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if done { Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.card, Palette.moss).offset(x: 3, y: 2) }
+                }
+            Text(habit.title).font(.caption.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity).contentShape(.rect)
     }
 }
 
@@ -256,7 +316,7 @@ struct HabitEditor: View {
 
     private var icon: some View {
         Section("Icon") {
-            Picker("Icon type", selection: $emoji) { Text("Symbol").tag(false); Text("Emoji").tag(true) }.pickerStyle(.segmented)
+            Segments("Icon type", selection: $emoji, [(false, "Symbol"), (true, "Emoji")])
                 .onChange(of: emoji) { _, e in if !e && h.isEmoji { h.icon = "leaf.fill" } }
             if emoji {
                 LabeledContent("Tap to choose") { EmojiField(text: .init(get: { h.isEmoji ? h.icon : "" }, set: { if !$0.isEmpty { h.icon = $0 } })).frame(width: 60, height: 40) }

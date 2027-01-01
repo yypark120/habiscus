@@ -9,9 +9,9 @@ struct JourneyView: View {
 
     private var cast: [HillHeader<EmptyView>.Actor] {
         switch router.journey {
-        case .books: [.init(kind: .reading, awake: true, size: 150)]
-        case .lapse: [.init(kind: .photo, awake: true, size: 150)]
-        default: TaskKind.allCases.map { .init(kind: $0, awake: true, size: 74) }
+        case .books: [.init(kind: .reading, awake: true)]
+        case .lapse: [.init(kind: .photo, awake: true)]
+        default: [TaskKind.water, .outdoor, .diet].map { .init(kind: $0, awake: true, size: 88) }
         }
     }
 
@@ -26,19 +26,19 @@ struct JourneyView: View {
         NavigationStack {
             ScrollView {
                 HillHeader(title: "Journey", cast: cast)
-                VStack(spacing: 16) {
-                    Picker("View", selection: $router.journey) { ForEach(pages, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented)
+                VStack(spacing: 8) {
+                    Segments("View", selection: $router.journey, pages.map { ($0, $0.rawValue) })
                     ZStack(alignment: .top) {
                         switch router.journey {
-                        case .days: VStack(spacing: 16) { DaysPage() }.transition(.opacity)
-                        case .lapse: VStack(spacing: 16) { TimelapsePage() }.transition(.opacity)
-                        case .weight: VStack(spacing: 16) { WeightPage() }.transition(.opacity)
-                        case .books: VStack(spacing: 16) { BooksPage() }.transition(.opacity)
+                        case .days: DaysPage().transition(.opacity)
+                        case .lapse: TimelapsePage().transition(.opacity)
+                        case .weight: WeightPage().transition(.opacity)
+                        case .books: VStack(spacing: 8) { BooksPage() }.transition(.opacity)
                         }
                     }
                     .animation(.smooth(duration: 0.3), value: router.journey)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 14).padding(.bottom, 10)
             }
             .onChange(of: pages, initial: true) { if !pages.contains(router.journey) { router.journey = .days } }
             .ignoresSafeArea(edges: .top).background(Palette.page)
@@ -53,14 +53,24 @@ private struct DaysPage: View {
 
     var body: some View {
         let keys = store.days.values.filter { $0.snapshot != nil || ($0.key < store.today && $0.hasContent) }.map(\.key).sorted(by: >)
-        VStack(spacing: 16) {
+        VStack(spacing: 8) {
             map
             if keys.isEmpty {
                 Nobody(title: "No snapshots yet", kind: .photo, text: "Save one from Today. If you forget, the day is saved for you.")
             }
-            LazyVStack(spacing: 14) {
-                ForEach(keys, id: \.self) { k in
-                    NavigationLink(value: k) { SnapshotCard(key: k, compact: true) }.buttonStyle(.plain)
+            if !keys.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(keys.prefix(4), id: \.self) { k in
+                        DayRow(key: k)
+                        if k != keys.prefix(4).last { Divider() }
+                    }
+                }
+                .tile()
+                if keys.count > 4 {
+                    NavigationLink {
+                        List { ForEach(keys, id: \.self) { DayRow(key: $0) }.listRowBackground(Palette.card) }.formPage().navigationTitle("All days").navigationBarTitleDisplayMode(.inline)
+                    } label: { Text("All \(keys.count) days").font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 28) }
+                    .buttonStyle(.glass)
                 }
             }
         }
@@ -75,21 +85,44 @@ private struct DaysPage: View {
         let left = max(0, Challenge.length - c.completed - (filled.contains(2) ? 1 : 0))
         let spots = filled + Array(repeating: 3, count: left)
         return Card(title: "\(c.completed) of 75 days") {
-            LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 4), count: 10), spacing: 4) {
+            LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 3), count: 15), spacing: 3) {
                 ForEach(spots.indices, id: \.self) { i in
                     Group {
                         switch spots[i] {
                         case 1: Critter(kind: TaskKind.allCases[i % 6], awake: true).scaleEffect(1.5)
                         case 0: Critter(kind: TaskKind.allCases[i % 6], awake: false).compositingGroup().scaleEffect(1.5).opacity(0.45)
-                        case 2: Image(systemName: "circle.dotted.circle").foregroundStyle(Palette.sun)
-                        default: Circle().fill(Palette.well).frame(width: 10)
+                        case 2: Image(systemName: "circle.dotted.circle").font(.system(size: 18)).foregroundStyle(Palette.sun)
+                        default: Circle().fill(Palette.well).frame(width: 7)
                         }
                     }
-                    .frame(height: 32)
+                    .frame(height: 22)
                 }
             }
             .accessibilityElement(children: .ignore).accessibilityLabel("\(c.completed) full days, \(c.missed.count) missed")
         }
+    }
+}
+
+/// One day on one line.
+private struct DayRow: View {
+    var key: String
+    @Environment(Store.self) private var store
+    var body: some View {
+        let d = store.log(key), f = d.snapshot?.fields ?? store.settings.snapshotFields
+        NavigationLink(value: key) {
+            HStack(spacing: 10) {
+                if f.contains(.progressPhoto), let p = d.progressPhoto { StoredPhoto(name: p, maxPixels: 200).frame(width: 38, height: 44).clipShape(.rect(cornerRadius: 10)) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Challenge.number(for: key, settings: store.settings, days: store.days).map { "Day \($0)" } ?? "Before day 1").font(.subheadline.weight(.semibold))
+                    Text(key.dayTitle).font(.footnote).foregroundStyle(Palette.soft)
+                }
+                Spacer()
+                if f.contains(.mood), let m = d.mood { Image(systemName: m.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(m.color).accessibilityLabel("Mood: \(store.settings.name(m))") }
+                Text("\(d.doneCount) of \(d.neededCount)").font(.subheadline.weight(.semibold)).foregroundStyle(d.isComplete ? Palette.moss : Palette.soft)
+            }
+            .foregroundStyle(Palette.ink).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -119,13 +152,13 @@ private struct TimelapsePage: View {
         let path: KeyPath<DayLog, String?> = outfit && store.settings.outfitPhotos ? \.outfitPhoto : \.progressPhoto
         let frames = store.days.values.filter { $0[keyPath: path] != nil }.sorted { $0.key < $1.key }
         let i = min(Int(at.rounded()), max(frames.count - 1, 0))
-        VStack(spacing: 14) {
-            if store.settings.outfitPhotos { Picker("Photos", selection: $outfit) { Text("Progress").tag(false); Text("Outfits").tag(true) }.pickerStyle(.segmented) }
+        VStack(spacing: 10) {
+            if store.settings.outfitPhotos { Segments("Photos", selection: $outfit, [(false, "Progress"), (true, "Outfits")]) }
             if frames.isEmpty {
                 Nobody(title: "No photos yet", kind: .photo, text: "Each day's photo becomes a frame here.")
             } else {
                 let d = frames[i]
-                Color.clear.aspectRatio(3 / 4, contentMode: .fit)
+                Color.clear.aspectRatio(3 / 4, contentMode: .fit).frame(maxHeight: store.settings.outfitPhotos ? 400 : 440)
                     .overlay { StoredPhoto(name: d[keyPath: path], maxPixels: 1200).accessibilityLabel("\(outfit ? "Outfit" : "Progress") photo") }
                     .clipShape(.rect(cornerRadius: 26))
                     .overlay(alignment: .bottomLeading) {
@@ -189,7 +222,7 @@ private struct WeightPage: View {
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge) // date labels run into each other above this
-                .frame(height: 260)
+                .frame(height: 220)
                 HealthNote("Weight varies from day to day. Not medical advice.")
             }
         } else {

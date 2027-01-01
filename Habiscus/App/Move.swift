@@ -9,16 +9,12 @@ struct MoveView: View {
         NavigationStack {
             ScrollView {
                 header
-                VStack(spacing: 14) {
-                    Picker("Workout", selection: $router.workout) {
-                        Text("Outdoor").tag(TaskKind.outdoor)
-                        Text("Main").tag(TaskKind.main)
-                    }
-                    .pickerStyle(.segmented)
+                VStack(spacing: 8) {
+                    Segments("Workout", selection: $router.workout, [(TaskKind.outdoor, "Outdoor"), (.main, "Main")])
                     ZStack(alignment: .top) { WorkoutView(task: router.workout, key: store.today).id(router.workout).transition(.opacity) }
                         .animation(.smooth(duration: 0.3), value: router.workout)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 14).padding(.bottom, 10)
             }
             .ignoresSafeArea(edges: .top).background(Palette.page)
             .navigationTitle("Move").toolbarVisibility(.hidden, for: .navigationBar)
@@ -29,7 +25,7 @@ struct MoveView: View {
     private var header: some View {
         let log = store.log(store.today)
         return HillHeader(title: "Move", cast: [TaskKind.outdoor, .main].map { t in
-            .init(kind: t, awake: log.isDone(t) || log[keyPath: Store.path(t)].runningSince != nil, size: router.workout == t ? 150 : 100)
+            .init(kind: t, awake: log.isDone(t) || log[keyPath: Store.path(t)].runningSince != nil, size: router.workout == t ? 104 : 76)
         })
     }
 }
@@ -40,7 +36,8 @@ struct WorkoutView: View {
     @Environment(Store.self) private var store
     @State private var finishing = false
     @State private var minutes = 45
-    @ScaledMetric(relativeTo: .largeTitle) private var clock = 44.0
+    @ScaledMetric(relativeTo: .title) private var clock = 32.0
+    @Environment(\.dynamicTypeSize) private var type
 
     private var path: WritableKeyPath<DayLog, Session> { Store.path(task) }
 
@@ -49,32 +46,34 @@ struct WorkoutView: View {
         let plan = s.plan ?? store.makePlan(task, key: key, variant: s.variant)
         let started = s.runningSince != nil || s.bankedSeconds > 0 || s.minutes != nil
 
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(plan.title).crayon(.title2)
-            }
-            .padding(.horizontal, 18)
-            SideBySide(spacing: 8) {
-            if !started {
-                Button("Swap workout", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
-                    Feedback.play(.rustle)
-                    withAnimation(.snappy) { store.swapPlan(task, key: key) }
-                }
-                .buttonStyle(.glass)
-            }
-            NavigationLink { RoutinesForm() } label: { Label("My workouts", systemImage: "slider.horizontal.3") }.buttonStyle(.glass)
-            }
-            timer(s)
-            ForEach(plan.exercises) { e in
-                ExerciseRow(exercise: e, hint: task == .main ? store.lastWeight(e.name, before: key) : nil, lifts: task == .main && e.sets > 1) { new in
-                    store.update(key) { d in
-                        // Keep the plan on screen: the first tick locks it in.
-                        var p = d[keyPath: path].plan ?? plan
-                        if let i = p.exercises.firstIndex(where: { $0.id == e.id || $0.name == e.name }) { p.exercises[i] = new }
-                        d[keyPath: path].plan = p
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(plan.title).crayon(.title3).lineLimit(2).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                if !started {
+                    Button("Swap workout", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
+                        Feedback.play(.rustle)
+                        withAnimation(.snappy) { store.swapPlan(task, key: key) }
                     }
                 }
+                NavigationLink { RoutinesForm() } label: { Label("My workouts", systemImage: "slider.horizontal.3") }
             }
+            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).padding(.leading, 14)
+            timer(s)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(plan.exercises) { e in
+                    ExerciseRow(exercise: e, hint: task == .main ? store.lastWeight(e.name, before: key) : nil, lifts: task == .main && e.sets > 1) { new in
+                        store.update(key) { d in
+                            // Keep the plan on screen: the first tick locks it in.
+                            var p = d[keyPath: path].plan ?? plan
+                            if let i = p.exercises.firstIndex(where: { $0.id == e.id || $0.name == e.name }) { p.exercises[i] = new }
+                            d[keyPath: path].plan = p
+                        }
+                    }
+                    if e.id != plan.exercises.last?.id { Divider() }
+                }
+            }
+            .tile().fixedSize(horizontal: false, vertical: true)
             HealthNote("General guidelines, not medical advice. Stop if you get chest pain, dizziness or sharp joint pain.")
         }
         .foregroundStyle(Palette.ink)
@@ -83,36 +82,34 @@ struct WorkoutView: View {
 
     private func timer(_ s: Session) -> some View {
         let goal = store.log(key).goals.length(task)
-        return Card(title: s.minutes.map { $0 >= goal ? "Done" : "Logged" } ?? "", done: (s.minutes ?? 0) >= goal) {
+        return VStack(alignment: .leading, spacing: 10) {
             if let m = s.minutes {
                 SideBySide(spacing: 8) {
-                    Text("\(m) min").font(.title.bold())
-                    Spacer()
+                    Text("\(m) min").font(.title2.bold())
+                    if m >= goal { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss).accessibilityLabel("Done") }
+                    if !type.isAccessibilitySize { Spacer() }
                     Button("Edit") { Feedback.play(.tap); minutes = m; finishing = true }.buttonStyle(.glass)
                     Button("Undo") { Feedback.play(.rustle); store.update(key) { $0[keyPath: path].minutes = nil } }.buttonStyle(.glass)
                 }
                 if m < goal { Text("\(goal - m) more minutes to count today.").font(.subheadline).foregroundStyle(Palette.soft) }
             } else {
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    let t = s.elapsed(at: ctx.date)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(Duration.seconds(Int(t)).formatted(.time(pattern: .minuteSecond))).font(.system(size: clock, weight: .bold, design: .rounded)).monospacedDigit()
-                        Meter(value: t / Double(goal * 60), tint: task.color, walker: task, walking: s.runningSince != nil)
+                SideBySide(spacing: 8) {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(Duration.seconds(Int(s.elapsed(at: ctx.date))).formatted(.time(pattern: .minuteSecond))).font(.system(size: clock, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     }
-                }
-                SideBySide {
+                    if !type.isAccessibilitySize { Spacer(minLength: 0) }
                     Button { toggle() } label: {
-                        Label(s.runningSince != nil ? "Pause" : s.bankedSeconds > 0 ? "Resume" : "Start", systemImage: s.runningSince != nil ? "pause.fill" : "play.fill")
-                            .frame(maxWidth: .infinity).padding(.vertical, 4)
+                        Label(s.runningSince != nil ? "Pause" : s.bankedSeconds > 0 ? "Resume" : "Start", systemImage: s.runningSince != nil ? "pause.fill" : "play.fill").frame(minHeight: 30)
                     }
                     .buttonStyle(MainButton())
-                    Button { Feedback.play(.tap); minutes = s.elapsed(at: Date()) >= 60 ? Int(s.elapsed(at: Date()) / 60) : goal; finishing = true } label: {
-                        Text("Finish").frame(maxWidth: .infinity).padding(.vertical, 4)
-                    }
-                    .buttonStyle(.glass)
+                    Button { Feedback.play(.tap); minutes = s.elapsed(at: Date()) >= 60 ? Int(s.elapsed(at: Date()) / 60) : goal; finishing = true } label: { Text("Finish").frame(minHeight: 30) }.buttonStyle(.glass)
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Meter(value: s.elapsed(at: ctx.date) / Double(goal * 60), tint: task.color, walker: s.runningSince != nil || s.bankedSeconds > 0 ? task : nil, walking: s.runningSince != nil)
                 }
             }
         }
+        .tile().fixedSize(horizontal: false, vertical: true)
     }
 
     private func toggle() {
@@ -130,7 +127,7 @@ struct WorkoutView: View {
     private func finishSheet(_ plan: WorkoutPlan) -> some View {
         VStack(spacing: 22) {
             Text("How long did you go?").crayon(.title3)
-            Stepper("\(minutes) minutes", value: $minutes, in: 1...240).font(.title3)
+            Stepper(value: $minutes, in: 1...240) { Dial("", "\(minutes)", minutes == 1 ? "minute" : "minutes") }.font(.title3)
             Button {
                 Feedback.play(.tap)
                 store.update(key) { d in
@@ -157,7 +154,8 @@ struct ExerciseRow: View {
     @FocusState private var typing: Bool
     @Environment(Store.self) private var store
     private var unit: BodyUnit { store.settings.bodyUnit }
-    private var single: Bool { exercise.sets <= 1 && !lifts }
+    @State private var open = false
+    @Environment(\.dynamicTypeSize) private var type
 
     private func tick(_ i: Int) -> some View {
         let on = i < exercise.setsDone
@@ -167,32 +165,38 @@ struct ExerciseRow: View {
             withAnimation(.snappy) { onChange(e) }
         } label: {
             Image(systemName: on ? "leaf.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Palette.moss : Palette.soft)
-                .contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 44)
+                .contentTransition(.symbolEffect(.replace)).frame(width: exercise.sets > 4 ? 28 : 32, height: 44).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel(exercise.sets > 1 ? "Set \(i + 1)" : exercise.name).accessibilityValue(on ? "done" : "not done")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(exercise.name).font(.headline)
-                Spacer()
-                Text(exercise.detail).font(.subheadline).foregroundStyle(Palette.soft)
-                if single { tick(0).padding(.vertical, -14).padding(.trailing, -8) }
-            }
-            if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline).foregroundStyle(Palette.soft) }
-            if !single { HStack(spacing: 4) {
-                ForEach(0..<exercise.sets, id: \.self) { i in tick(i) }
-                Spacer()
-                if lifts {
-                    TextField(hint.map { "last \(unit.number($0))" } ?? "weight", value: .init(get: { exercise.weight.map(unit.shown) }, set: { var e = exercise; e.weight = $0.map(unit.stored); onChange(e) }), format: .number.precision(.fractionLength(0...1)))
-                        .keyboardType(.decimalPad).focused($typing).multilineTextAlignment(.trailing).frame(width: 76)
-                        .padding(.horizontal, 10).padding(.vertical, 8).background(Palette.well, in: .capsule)
-                    Text(unit.rawValue).foregroundStyle(Palette.soft)
+        VStack(alignment: .leading, spacing: 4) {
+            (type.isAccessibilitySize || exercise.sets > 5 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))) {
+                Button { withAnimation(.snappy) { open.toggle() } } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(exercise.name).font(.subheadline.weight(.semibold))
+                        HStack(spacing: 4) {
+                            Text(exercise.detail)
+                            if !exercise.cue.isEmpty { Image(systemName: "info.circle").font(.caption) }
+                        }
+                        .font(.footnote).foregroundStyle(Palette.soft)
+                    }
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 }
-            } }
+                .buttonStyle(.plain).disabled(exercise.cue.isEmpty).accessibilityHint(exercise.cue.isEmpty ? "" : "Shows how to do it")
+                HStack(spacing: 0) {
+                    ForEach(0..<max(exercise.sets, 1), id: \.self) { i in tick(i) }
+                    if lifts {
+                        TextField(hint.map(unit.number) ?? unit.rawValue, value: .init(get: { exercise.weight.map(unit.shown) }, set: { var e = exercise; e.weight = $0.map(unit.stored); onChange(e) }), format: .number.precision(.fractionLength(0...1)))
+                            .keyboardType(.decimalPad).focused($typing).multilineTextAlignment(.center).font(.subheadline).frame(width: 46, height: 34)
+                            .padding(.horizontal, 4).background(Palette.well, in: .capsule).padding(.leading, 4)
+                            .accessibilityLabel("\(exercise.name), weight in \(unit.label.lowercased())").accessibilityHint(hint.map { "Last time \(unit.text($0))" } ?? "")
+                    }
+                }
+            }
+            if open { Text(exercise.cue).font(.footnote).foregroundStyle(Palette.soft).transition(.opacity) }
         }
-        .padding(16).background(Palette.card, in: .rect(cornerRadius: 22))
         .toolbar { if typing { ToolbarItem(placement: .keyboard) { HStack { Spacer(); Button("Done") { typing = false } } } } }
     }
 }

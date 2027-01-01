@@ -5,7 +5,7 @@ struct BooksPage: View {
     @Environment(Store.self) private var store
     @Environment(Router.self) private var router
     @State private var more = 0
-    @State private var other = 0
+    @State private var different = false
     @State private var editing: Book?
     @State private var choosing = false
 
@@ -37,9 +37,8 @@ struct BooksPage: View {
                 Button("Choose interests") { choosing = true }.buttonStyle(MainButton())
             }
         } else {
-            picks("More like this", Palette.sun, BookPicker.similar(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: more)) { more += 1 }
-            picks("Something different", Palette.plum, BookPicker.contrasting(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: other)) { other += 1 }
-            Button("Change interests", systemImage: "slider.horizontal.3") { choosing = true }.buttonStyle(.glass)
+            picks(different ? BookPicker.contrasting(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: more, count: 3)
+                  : BookPicker.similar(interests: s.interests, books: store.books, passed: s.passedBooks, nonfiction: s.nonfictionOnly, today: store.today, page: more))
         }
         if !done.isEmpty {
             Card(title: "Finished") {
@@ -66,33 +65,35 @@ struct BooksPage: View {
             }
     }
 
-    private func picks(_ title: String, _ tint: Color, _ list: [BookPick], next: @escaping () -> Void) -> some View {
-        Card(title: title) {
+    private func picks(_ list: [BookPick]) -> some View {
+        Card(title: "What to read next") {
+            Segments("Suggestions", selection: $different, [(false, "More like mine"), (true, "Different")]).onChange(of: different) { more = 0 }
             if list.isEmpty { Text("Nothing left here. Add an interest to see more.").font(.subheadline).foregroundStyle(Palette.soft) }
             ForEach(list) { p in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(p.why).font(.caption.weight(.semibold)).foregroundStyle(tint)
-                    Text(p.book.title).font(.headline)
-                    Text("\(p.book.author) · about \(p.book.pages) pages").font(.subheadline).foregroundStyle(Palette.soft)
-                    Text(p.book.about).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Button("Start reading") { Feedback.play(.wake); withAnimation { store.saveBook(book(p)) } }.buttonStyle(.glass)
-                        Spacer()
-                        Menu("More", systemImage: "ellipsis") {
-                            Button("Not for me", systemImage: "hand.thumbsdown") { withAnimation { store.updateSettings { $0.passedBooks.append(p.book.title) } } }
-                            Menu("I've read it", systemImage: "checkmark") {
-                                ForEach([1, 0, -1], id: \.self) { r in
-                                    Button(Ratings.label(r)) { var b = book(p); b.finishedOn = store.today; b.rating = r; b.readBefore = true; withAnimation { store.saveBook(b) } }
-                                }
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.book.title).font(.subheadline.weight(.semibold))
+                        Text("\(p.book.author) · \(p.why)").font(.footnote).foregroundStyle(different ? Palette.plum : Palette.sun)
+                        Text(p.book.about).font(.footnote).foregroundStyle(Palette.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Menu {
+                        Button("Start reading", systemImage: "book") { Feedback.play(.wake); withAnimation { store.saveBook(book(p)) } }
+                        Button("Not for me", systemImage: "hand.thumbsdown") { withAnimation { store.updateSettings { $0.passedBooks.append(p.book.title) } } }
+                        Menu("I've read it", systemImage: "checkmark") {
+                            ForEach([1, 0, -1], id: \.self) { r in
+                                Button(Ratings.label(r)) { var b = book(p); b.finishedOn = store.today; b.rating = r; b.readBefore = true; withAnimation { store.saveBook(b) } }
                             }
                         }
-                        .labelStyle(.iconOnly).buttonStyle(.glass)
-                    }
-                    .padding(.top, 4)
+                    } label: { Image(systemName: "ellipsis").frame(width: 36, height: 36).background(Palette.well, in: .circle).frame(width: 44, height: 44).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("Choose \(p.book.title)")
                 }
-                if p.id != list.last?.id { Divider() }
             }
-            if !list.isEmpty { Button("Show others", systemImage: "arrow.clockwise") { Feedback.play(.rustle); withAnimation { next() } }.buttonStyle(.glass) }
+            HStack(spacing: 8) {
+                if !list.isEmpty { Button("Show others", systemImage: "arrow.clockwise") { Feedback.play(.rustle); withAnimation { more += 1 } } }
+                Button("Interests", systemImage: "slider.horizontal.3") { choosing = true }
+            }
+            .font(.subheadline.weight(.medium)).buttonStyle(.glass)
         }
     }
 
@@ -112,20 +113,16 @@ struct InterestsForm: View {
     var body: some View {
         Form {
             Section {
-                ForEach(Topic.allCases.filter { $0 != .fiction || !store.settings.nonfictionOnly }) { t in
-                    let on = store.settings.interests.contains(t)
-                    Button {
-                        Feedback.play(.rustle)
-                        store.updateSettings { s in if on { s.interests.removeAll { $0 == t } } else { s.interests.append(t) } }
-                    } label: {
-                        HStack { Text(t.label).foregroundStyle(Palette.ink); Spacer(); Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Palette.moss : Palette.soft) }
-                    }
-                    .accessibilityAddTraits(on ? .isSelected : [])
+                ChipGrid(items: Topic.allCases.filter { $0 != .fiction || !store.settings.nonfictionOnly }, label: \.label, isOn: store.settings.interests.contains) { t in
+                    store.updateSettings { s in if s.interests.contains(t) { s.interests.removeAll { $0 == t } } else { s.interests.append(t) } }
                 }
+                .listRowInsets(.init(top: 10, leading: 10, bottom: 10, trailing: 10))
+            } header: { Text("Select all that you're interested in") } footer: {
+                Text("Suggestions come from a list of \(BookPicker.catalog.count) books built into Habiscus. They follow your interests, ratings and recent reading.")
             }
             Section {
                 Toggle("Set a book goal", isOn: .init(get: { store.settings.bookGoal != nil }, set: { on in store.updateSettings { $0.bookGoal = on ? 3 : nil } }))
-                if let n = store.settings.bookGoal { Stepper("\(n) \(n == 1 ? "book" : "books") in 75 days", value: .init(get: { n }, set: { v in store.updateSettings { $0.bookGoal = v } }), in: 1...75) }
+                if let n = store.settings.bookGoal { Stepper(value: .init(get: { n }, set: { v in store.updateSettings { $0.bookGoal = v } }), in: 1...75) { Dial("", "\(n)", "\(n == 1 ? "book" : "books") in 75 days") } }
             }
             Section {
                 Toggle("Nonfiction only", isOn: store.bind(\.nonfictionOnly))
@@ -134,7 +131,7 @@ struct InterestsForm: View {
                 }
             }
         }
-        .formPage().navigationTitle("Book interests").navigationBarTitleDisplayMode(.inline)
+        .formPage().snug().navigationTitle("Book interests").navigationBarTitleDisplayMode(.inline)
     }
 }
 

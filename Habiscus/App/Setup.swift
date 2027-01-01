@@ -9,12 +9,14 @@ struct OnboardingView: View {
     @State private var step = OnboardingView.first
 
     enum Step: Int, CaseIterable {
-        case hello, today, eat, move, journey, settings
+        case hello, today, day, eat, food, move, journey, settings
         var title: String {
             switch self {
             case .hello: "Habiscus"
             case .today: "Today"
+            case .day: "Your day"
             case .eat: "Eat"
+            case .food: "Food"
             case .move: "Move"
             case .journey: "Journey"
             case .settings: "Settings"
@@ -24,7 +26,9 @@ struct OnboardingView: View {
             switch self {
             case .hello: "Finish a task to wake its creature."
             case .today: "Your checklist for the day."
-            case .eat: "Track food and get dining hall picks."
+            case .day: "Choose what to track."
+            case .eat: "A daily estimate to eat by."
+            case .food: "What to eat more or less of."
             case .move: "Two workouts a day, with a timer."
             case .journey: "Your 75 days, photos, weight and books."
             case .settings: "Change any of this later."
@@ -45,17 +49,19 @@ struct OnboardingView: View {
                 SetupHill(step: step)
                 ZStack {
                     Form {
-                        Section {
-                            VStack(spacing: 2) {
-                                Text(step.title).crayon(.largeTitle).accessibilityAddTraits(.isHeader)
-                                Text(step.use)
+                        if step == .hello {
+                            Section {
+                                VStack(spacing: 2) {
+                                    Text(step.title).crayon(.largeTitle).accessibilityAddTraits(.isHeader)
+                                    Text(step.use)
+                                }
+                                .foregroundStyle(Palette.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                             }
-                            .foregroundStyle(Palette.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
                         }
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(.init(top: 0, leading: 4, bottom: 0, trailing: 4))
                         options
                     }
-                    .contentMargins(.top, 6, for: .scrollContent)
+                    .contentMargins(.top, 6, for: .scrollContent).snug().moreBelow()
                     .id(step)
                     .transition(still ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 28)).animation(.smooth(duration: 0.45).delay(0.12)), removal: .opacity.animation(.easeOut(duration: 0.15))))
                 }
@@ -86,7 +92,7 @@ struct OnboardingView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(Step.allCases, id: \.self) { s in
                     Capsule().fill(s == step ? Palette.moss : Palette.soft.opacity(0.45)).frame(width: s == step ? 22 : 8, height: 8)
@@ -117,30 +123,30 @@ struct OnboardingView: View {
                 BottleField()
             }
             Section { ReadingGoal() }
+            HealthSection("64 oz suits most adults. The original 75 Hard asks for 128.")
+        case .day:
             Section {
                 NavigationLink("Cards on Today") { TodayCardsForm() }
                 NavigationLink { HabitsForm() } label: { LabeledContent("Habits", value: s.goals.habits.isEmpty ? "None yet" : "\(s.goals.habits.count)") }
                 NavigationLink("Mood words") { MoodForm() }
                 NavigationLink("Daily goals") { GoalsForm() }
             }
-            HealthSection("A gallon of water is more than most people need. Spread it out, or pick a lower goal.")
         case .eat:
             Section { BodyFields() }
             Section { FoodGoalFields() }
+            HealthSection("Estimates, not medical advice.")
+        case .food:
             Section {
                 NavigationLink { DietsForm() } label: { LabeledContent("Diets", value: s.food.diets.isEmpty ? "None" : s.food.diets.map(\.label).joined(separator: ", ")) }
-                NavigationLink("Food plan") { FoodPlanForm() }
+                FoodHabits()
             }
-            Section("Michigan Dining") {
-                Toggle("Suggest plates from the menus", isOn: store.bind(\.food.menus))
-                if s.food.menus { Picker("Main dining hall", selection: store.bind(\.food.hall)) { ForEach(DiningHall.allCases) { Text($0.label).tag($0) } } }
-            }
-            HealthSection("Estimates, not medical advice.")
+            Section("Michigan Dining") { DiningFields() }
+            Section { NavigationLink("Food plan") { FoodPlanForm() } }
         case .move:
+            Section { ImportButton() }
             Section { MainWorkoutFields() }
             Section("Outdoor workout") { OutdoorStart() }
-            Section { WorkoutLengths() }
-            Section { NavigationLink("Workouts") { RoutinesForm() } }
+            Section { NavigationLink("More workout options") { RoutinesForm() } }
             HealthSection("General guidelines, not medical advice. Stop if something hurts.")
         case .journey:
             Section {
@@ -150,7 +156,7 @@ struct OnboardingView: View {
                 Text("Days end at \(s.rolloverHour == 0 ? "midnight" : "\(s.rolloverHour) AM").")
             }
             Section {
-                Toggle("Outfit photos", isOn: store.bind(\.outfitPhotos))
+                Toggle("Progress photos", isOn: store.daily(.photo))
                 NavigationLink { BodyForm() } label: { LabeledContent("Goal weight", value: s.goalWeight.map(s.bodyUnit.text) ?? "None") }
                 NavigationLink { InterestsForm() } label: { LabeledContent("Book interests", value: s.interests.isEmpty ? "None yet" : "\(s.interests.count)") }
             }
@@ -158,73 +164,80 @@ struct OnboardingView: View {
             Section { SoundFields() }
             Section {
                 NavigationLink("Reminders") { RemindersForm() }
-                NavigationLink("Creatures") { CompanionsForm() }
                 NavigationLink("App icon") { AppIconForm() }
             }
-            Section("Before you start") {
-                Text("General guidelines for healthy adults, not medical advice.")
-                Text(HealthPage.ask)
-                NavigationLink("Health and safety") { HealthPage() }
-            }
+            HealthSection("General guidelines for healthy adults, not medical advice. " + HealthPage.ask)
         }
     }
 }
 
-/// The hill across the top of every setup page. All six creatures live on it, and each page calls for some of them.
+/// The hill across the top of every setup page, with the page's title on it. All six creatures live here, and each page calls for some of them.
 private struct SetupHill: View {
     var step: OnboardingView.Step
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var awake = 0
     @State private var hops = 0
-    @State private var moving = false
 
     /// Where the feet are, as a share of the hill, and how big the creature is, as a share of its width.
     private struct Spot { var x: Double, y: Double, size: Double }
     private func spot(_ t: TaskKind) -> Spot {
         let n = Double(TaskKind.allCases.firstIndex(of: t)!)
-        let row = Spot(x: 0.13 + n * 0.148, y: n.truncatingRemainder(dividingBy: 2) == 0 ? 0.84 : 0.91, size: 0.215)
         let here: Spot? = switch (step, t) {
-        case (.hello, .water): .init(x: 0.19, y: 0.53, size: 0.29)
-        case (.hello, .main): .init(x: 0.50, y: 0.50, size: 0.29)
-        case (.hello, .outdoor): .init(x: 0.81, y: 0.53, size: 0.29)
-        case (.hello, .diet): .init(x: 0.19, y: 0.84, size: 0.33)
-        case (.hello, .reading): .init(x: 0.50, y: 0.81, size: 0.33)
-        case (.hello, .photo): .init(x: 0.81, y: 0.84, size: 0.33)
-        case (.today, .water): .init(x: 0.24, y: 0.88, size: 0.33)
-        case (.today, .reading): .init(x: 0.50, y: 0.84, size: 0.33)
-        case (.today, .photo): .init(x: 0.76, y: 0.88, size: 0.33)
-        case (.eat, .diet): .init(x: 0.50, y: 0.88, size: 0.42)
-        case (.move, .outdoor): .init(x: 0.36, y: 0.88, size: 0.38)
-        case (.move, .main): .init(x: 0.65, y: 0.86, size: 0.38)
-        case (.journey, _), (.settings, _): row
+        case (.hello, .water): .init(x: 0.19, y: 0.575, size: 0.29)
+        case (.hello, .main): .init(x: 0.50, y: 0.55, size: 0.29)
+        case (.hello, .outdoor): .init(x: 0.81, y: 0.575, size: 0.29)
+        case (.hello, .diet): .init(x: 0.19, y: 0.90, size: 0.33)
+        case (.hello, .reading): .init(x: 0.50, y: 0.87, size: 0.33)
+        case (.hello, .photo): .init(x: 0.81, y: 0.90, size: 0.33)
+        case (.today, .water): .init(x: 0.68, y: 0.86, size: 0.25)
+        case (.today, .reading): .init(x: 0.87, y: 0.91, size: 0.25)
+        case (.day, .photo): .init(x: 0.68, y: 0.88, size: 0.25)
+        case (.day, .main): .init(x: 0.87, y: 0.90, size: 0.25)
+        case (.eat, .diet): .init(x: 0.79, y: 0.90, size: 0.30)
+        case (.food, .diet): .init(x: 0.70, y: 0.87, size: 0.25)
+        case (.food, .water): .init(x: 0.88, y: 0.91, size: 0.25)
+        case (.move, .outdoor): .init(x: 0.68, y: 0.87, size: 0.25)
+        case (.move, .main): .init(x: 0.87, y: 0.91, size: 0.25)
+        case (.journey, .photo): .init(x: 0.68, y: 0.90, size: 0.25)
+        case (.journey, .reading): .init(x: 0.87, y: 0.88, size: 0.25)
+        case (.settings, .outdoor): .init(x: 0.79, y: 0.90, size: 0.30)
         default: nil
         }
         // Everyone else waits just past the nearer edge.
-        return here ?? .init(x: n.truncatingRemainder(dividingBy: 3) < 1.5 ? -0.25 : 1.25, y: 0.88, size: 0.3)
+        return here ?? .init(x: n.truncatingRemainder(dividingBy: 3) < 1.5 && step == .hello ? -0.25 : 1.25, y: 0.88, size: 0.25)
     }
-    private var height: Double { (step == .hello ? 420 : 262) - (type.isAccessibilitySize ? 60 : 0) }
+    private var big: Bool { step == .hello }
+    private var height: Double { big ? (type.isAccessibilitySize ? 340 : 410) : 214 }
 
     var body: some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
-                Hill().frame(width: w, height: h, alignment: .top).clipped()
-                LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom).frame(height: 44).position(x: w / 2, y: h - 22)
+                Hill().offset(y: big ? 0 : -45).frame(width: w, height: h, alignment: .top).clipped()
+                if !big { // keeps the words clear of the grass
+                    LinearGradient(colors: [Palette.page.opacity(0.75), Palette.page.opacity(0.6), Palette.page.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                        .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom)).frame(width: w * 0.68, height: 120).position(x: w * 0.34, y: h - 60).transition(.opacity)
+                }
+                LinearGradient(colors: [Palette.page.opacity(0), Palette.page], startPoint: .top, endPoint: .bottom).frame(height: 32).position(x: w / 2, y: h - 16)
                 ForEach(Array(TaskKind.allCases.enumerated()), id: \.element) { n, t in
                     let s = spot(t), size = w * s.size
-                    PlayfulCritter(kind: t, awake: awake > n || step != .hello, size: size, nudge: hops, onHill: true, grass: !moving || still)
+                    PlayfulCritter(kind: t, awake: awake > n || !big, size: size, nudge: hops, onHill: true, grass: false)
                         .position(x: w * s.x, y: h * s.y - size * (Critter.feet - 0.5))
                         .animation(still ? .smooth(duration: 0.4) : .spring(duration: 0.6, bounce: 0.28).delay(Double(n) * 0.04), value: step)
                         .zIndex(s.y)
-                    if step == .hello {
-                        Text(Critter.name(t)).crayon(.headline).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.5)
-                            .padding(.horizontal, 11).padding(.bottom, 4).background(Palette.page, in: .capsule)
-                            .frame(maxWidth: w * 0.3).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                            .position(x: w * s.x, y: h * s.y + 16).zIndex(1)
-                            .transition(.opacity.animation(.easeOut(duration: 0.2)))
-                    }
                 }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if !big {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(step.title).crayon(.largeTitle).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+                    Text(step.use).font(.subheadline.weight(.medium)).lineLimit(3).minimumScaleFactor(0.7)
+                }
+                .foregroundStyle(Palette.sky).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .frame(maxWidth: 200, alignment: .leading).padding(.leading, 24).padding(.top, 104)
+                .id(step).transition(.opacity.animation(.easeInOut(duration: 0.3)))
             }
         }
         .frame(height: height)
@@ -232,11 +245,6 @@ private struct SetupHill: View {
             try? await Task.sleep(for: .milliseconds(700))
             while awake < TaskKind.allCases.count { withAnimation(.smooth) { awake += 1 }; try? await Task.sleep(for: .milliseconds(170)) }
         }
-        .onChange(of: step) { // the grass stays behind while they hop across
-            guard !still else { return }
-            hops += 1
-            withAnimation(.easeOut(duration: 0.1)) { moving = true }
-            Task { try? await Task.sleep(for: .milliseconds(650)); withAnimation(.easeIn(duration: 0.25)) { moving = false } }
-        }
+        .onChange(of: step) { if !still { hops += 1 } }
     }
 }
