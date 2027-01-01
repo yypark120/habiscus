@@ -1,0 +1,8 @@
+.build/
+build/
+backups/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+Local.xcconfig
+Habiscus/personal.json

@@ -1,0 +1,117 @@
+import SwiftUI
+
+@main
+struct HabiscusApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var store = Store.shared
+    @State private var router = Router.shared
+
+    var body: some Scene {
+        WindowGroup {
+            RootView().environment(store).environment(router)
+                .tint(Palette.moss).fontDesign(.rounded)
+        }
+    }
+}
+
+/// Which tab and sheet are showing. Notifications use this to land in the right place.
+@MainActor @Observable
+final class Router {
+    static let shared = Router()
+    enum Tab: String { case today, eat, move, journey, settings }
+    enum Sheet: Identifiable, Hashable {
+        case photo(Store.PhotoSlot, String), meal(String), reading(String), weight(String), snapshot(String), habits
+        var id: Self { self }
+    }
+    var tab = Tab.today
+    var sheet: Sheet?
+    var workout = TaskKind.main
+    var journey = JourneyView.Page.days
+    /// Bumped to bring the habits card on Today into view.
+    var toHabits = 0
+
+    func openHabits() { Store.shared.refreshDay(); sheet = nil; tab = .today; toHabits += 1 }
+    func openBooks() { sheet = nil; journey = .books; tab = .journey }
+
+    func open(_ kind: Reminder.Kind) {
+        let store = Store.shared
+        store.refreshDay()
+        let key = store.today
+        tab = .today
+        switch kind {
+        case .weighIn: sheet = .weight(key)
+        case .progressPhoto: sheet = .photo(.progress, key)
+        case .outfitPhoto: sheet = .photo(.outfit, key)
+        case .meal: sheet = nil; tab = .eat
+        case .reading: sheet = .reading(key)
+        case .snapshot: sheet = .snapshot(key)
+        case .mainWorkout: sheet = nil; workout = .main; tab = .move
+        case .outdoorWorkout: sheet = nil; workout = .outdoor; tab = .move
+        case .water, .mood: sheet = nil
+        }
+    }
+
+    func open(_ task: TaskKind, key: String) {
+        switch task {
+        case .main, .outdoor: workout = task; tab = .move
+        case .diet: tab = .eat
+        case .reading: sheet = .reading(key)
+        case .photo: sheet = .photo(.progress, key)
+        case .water: break
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        @Bindable var router = router
+        @Bindable var store = store
+        TabView(selection: $router.tab) {
+            Tab("Today", systemImage: "leaf.fill", value: .today) { TodayView() }
+            Tab("Eat", systemImage: "fork.knife", value: .eat) { EatView() }
+            Tab("Move", systemImage: "figure.walk", value: .move) { MoveView() }
+            Tab("Journey", systemImage: "point.topleft.down.to.point.bottomright.curvepath.fill", value: .journey) { JourneyView() }
+            Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .sheet(item: $router.sheet) { SheetView(sheet: $0) }
+        .fullScreenCover(isPresented: .constant(!store.settings.onboarded)) { OnboardingView().interactiveDismissDisabled() }
+        .alert("Something went wrong", isPresented: .init(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } })) {} message: {
+            Text(store.saveError ?? "")
+        }
+        .onChange(of: phase, initial: true) { _, p in
+            if p == .active { store.refreshDay(); Notifier.reschedule(store) }
+        }
+        .task { // notices the day turning over while the app is open
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); store.refreshDay() }
+        }
+    }
+}
+
+struct SheetView: View {
+    var sheet: Router.Sheet
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Group {
+            switch sheet {
+            case .photo(let slot, let key):
+                CaptureView(title: slot == .progress ? "Progress photo" : "Outfit photo",
+                            ghost: slot == .progress ? store.previousPhoto(slot, before: key).flatMap { store.image($0, maxPixels: 1200) } : nil) {
+                    store.savePhoto($0, slot, key: key)
+                }
+            case .meal(let key): MealSheet(key: key)
+            case .reading(let key): ReadingSheet(key: key)
+            case .weight(let key): WeightSheet(key: key)
+            case .snapshot(let key): SnapshotSheet(key: key)
+            case .habits: NavigationStack { HabitsForm().navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } } }
+            }
+        }
+        .fontDesign(.rounded)
+        .tint(Palette.moss)
+    }
+}

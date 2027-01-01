@@ -1,0 +1,278 @@
+import Foundation
+
+enum Mood: String, Codable, CaseIterable, Identifiable {
+    case good, okay, bad
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .good: "sun.max.fill"
+        case .okay: "cloud.sun.fill"
+        case .bad: "cloud.rain.fill"
+        }
+    }
+}
+
+/// The daily tasks that decide whether a day counts.
+enum TaskKind: String, Codable, CaseIterable, Identifiable {
+    case water, main, outdoor, diet, reading, photo
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .water: "Water"
+        case .main: "Main workout"
+        case .outdoor: "Outdoor workout"
+        case .diet: "Food plan"
+        case .reading: "Reading"
+        case .photo: "Progress photo"
+        }
+    }
+}
+
+struct Goals: Codable, Equatable {
+    var waterOz = 128
+    var pages = 10
+    var minutes = 45
+    var tasks: [TaskKind] = TaskKind.allCases
+    var habits: [Habit] = []
+}
+
+struct WaterEntry: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var at = Date()
+    var oz: Int
+}
+
+struct Meal: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var at = Date()
+    var name: String
+    var calories: Int?
+    var photo: String?
+    var protein: Double?
+    var carbs: Double?
+    var fat: Double?
+    var fiber: Double?
+    /// The foods behind the numbers, when they came from a photo or the food list.
+    var parts: [Portion]?
+    /// Which meal this was, e.g. "Lunch" or "Snack".
+    var slot: String?
+    /// Restaurant or other place, for food from outside the dining halls.
+    var place: String?
+    /// True when the calories are a rough guess by size.
+    var rough: Bool?
+}
+
+struct ReadingEntry: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var bookID: UUID
+    var pages: Int
+}
+
+struct Book: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var author = ""
+    var totalPages: Int?
+    var finishedOn: String?
+    /// Set when it came from the suggestions, or by hand. Books on the built-in list don't need it.
+    var topics: [Topic]?
+    /// 1 liked, 0 fine, -1 not for me.
+    var rating: Int?
+    /// Read before it was added here, so the finish date isn't real.
+    var readBefore: Bool?
+}
+
+enum Focus: String, Codable, CaseIterable {
+    case push, pull, legs, fullBody, upper, lower, core, cardio, mobility, outdoor, custom
+    var isStrength: Bool { [.push, .pull, .legs, .fullBody, .upper, .lower].contains(self) }
+    /// True when a day of this kind also works those muscles.
+    func covers(_ f: Focus) -> Bool { self == f || (self == .upper && [.push, .pull].contains(f)) || (self == .lower && f == .legs) }
+    var label: String { self == .fullBody ? "Full body" : rawValue.capitalized }
+}
+
+struct PlannedExercise: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var detail: String
+    var cue = ""
+    var sets = 1
+    var setsDone = 0
+    var weight: Double?
+}
+
+struct WorkoutPlan: Codable, Equatable {
+    var title: String
+    var focus: Focus
+    var note: String
+    var exercises: [PlannedExercise]
+}
+
+struct Session: Codable, Equatable {
+    var plan: WorkoutPlan?
+    var variant = 0
+    var bankedSeconds = 0.0
+    var runningSince: Date?
+    /// Set when the workout is finished. This is what counts toward the goal.
+    var minutes: Int?
+
+    func elapsed(at now: Date) -> TimeInterval {
+        bankedSeconds + (runningSince.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+}
+
+struct Snapshot: Codable, Equatable {
+    var savedAt: Date
+    var fields: [SnapshotField]
+}
+
+enum SnapshotField: String, Codable, CaseIterable, Identifiable {
+    case progressPhoto, outfitPhoto, weight, mood, water, food, workouts, reading, habits, tasks
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .progressPhoto: "Progress photo"
+        case .outfitPhoto: "Outfit photo"
+        case .weight: "Weight"
+        case .mood: "Mood"
+        case .water: "Water"
+        case .food: "Food"
+        case .workouts: "Workouts"
+        case .reading: "Reading"
+        case .habits: "Habits"
+        case .tasks: "Task checklist"
+        }
+    }
+}
+
+struct DayLog: Codable, Identifiable, Equatable {
+    var key: String
+    /// The goals in force that day, so changing a goal later never rewrites history.
+    var goals: Goals
+    var water: [WaterEntry] = []
+    var meals: [Meal] = []
+    var dietKept: Bool?
+    var main = Session()
+    var outdoor = Session()
+    var reading: [ReadingEntry] = []
+    /// By habit id.
+    var habits: [String: HabitEntry] = [:]
+    var weight: Double?
+    var mood: Mood?
+    var progressPhoto: String?
+    var outfitPhoto: String?
+    var snapshot: Snapshot?
+
+    var id: String { key }
+    var waterTotal: Int { water.reduce(0) { $0 + $1.oz } }
+    var caloriesTotal: Int { meals.reduce(0) { $0 + ($1.calories ?? 0) } }
+    var proteinTotal: Double { meals.reduce(0) { $0 + ($1.protein ?? 0) } }
+    var carbsTotal: Double { meals.reduce(0) { $0 + ($1.carbs ?? 0) } }
+    var fiberTotal: Double { meals.reduce(0) { $0 + ($1.fiber ?? 0) } }
+    var pagesTotal: Int { reading.reduce(0) { $0 + $1.pages } }
+
+    func isDone(_ t: TaskKind) -> Bool {
+        switch t {
+        case .water: waterTotal >= goals.waterOz
+        case .main: (main.minutes ?? 0) >= goals.minutes
+        case .outdoor: (outdoor.minutes ?? 0) >= goals.minutes
+        case .diet: dietKept == true
+        case .reading: pagesTotal >= goals.pages
+        case .photo: progressPhoto != nil
+        }
+    }
+
+    /// The tasks and required habits that make a full day.
+    var neededCount: Int { goals.tasks.count + requiredHabits.count }
+    var doneCount: Int { goals.tasks.filter { isDone($0) }.count + requiredHabits.filter { isDone($0) }.count }
+    var isComplete: Bool { !goals.tasks.isEmpty && doneCount == neededCount }
+
+    /// True once anything has been logged (a generated plan alone doesn't count).
+    var hasContent: Bool {
+        !water.isEmpty || !meals.isEmpty || dietKept != nil || main.minutes != nil || outdoor.minutes != nil
+            || !reading.isEmpty || !habits.isEmpty || weight != nil || mood != nil || progressPhoto != nil || outfitPhoto != nil
+    }
+}
+
+enum Equipment: Int, Codable, CaseIterable, Identifiable {
+    case bodyweight, dumbbells, gym
+    var id: Int { rawValue }
+    var label: String { ["No equipment", "Dumbbells", "Full gym"][rawValue] }
+}
+
+enum MissRule: String, Codable { case restart, keepGoing }
+
+/// Where the main workout comes from: picked by the app, the next routine in turn, or one set per weekday.
+enum MainPlan: String, Codable { case pick, rotate, week }
+
+struct Routine: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    /// One exercise per line, e.g. "Bench press 3x10".
+    var text: String
+}
+
+struct AppSettings: Codable, Equatable {
+    var onboarded = false
+    /// Every start date so far. The last one is the current run.
+    var starts = ["2027-01-01"]
+    var missRule = MissRule.restart
+    var goals = Goals()
+    var sips = [10, 15, 30]
+    var waterUnit = WaterUnit.bottles
+    var bottleOz = 30
+    var heightIn = 68.0
+    var startWeight = 180.0
+    var equipment = Equipment.gym
+    var mainPlan = MainPlan.week
+    /// Start each day's outdoor choices with the morning run.
+    var morningRun = true
+    var routines = Routine.fullBody
+    /// Used by `.week`: routine for each weekday, Sunday first. Days without one get an easy workout.
+    var schedule = Routine.fullBodyWeek
+    var snapshotFields = SnapshotField.allCases
+    var reminders = Reminder.defaults
+    var rolloverHour = 3
+    var sounds = true
+    var haptics = true
+    /// Off keeps the log out of iCloud and computer backups of the phone.
+    var inBackups = false
+    /// TaskKind raw value → image file the user picked to replace that creature.
+    var companionImages: [String: String] = [:]
+    var food = FoodPlanSettings()
+    /// What book suggestions start from.
+    var interests: [Topic] = []
+    /// Titles turned down.
+    var passedBooks: [String] = []
+    /// The original rules ask for nonfiction.
+    var nonfictionOnly = true
+
+    var start: String { starts.last ?? "2027-01-01" }
+    func water(_ oz: Int) -> String { waterUnit.text(oz, bottle: bottleOz) }
+}
+
+/// Reads JSON over a set of defaults, so files saved by an older version of the app still open
+/// after new fields are added.
+enum Tolerant {
+    static func decode<T: Codable>(_ data: Data, over fallback: T) throws -> T {
+        let enc = JSONEncoder(), dec = JSONDecoder()
+        enc.dateEncodingStrategy = .iso8601
+        dec.dateDecodingStrategy = .iso8601
+        let base = try JSONSerialization.jsonObject(with: enc.encode(fallback))
+        let saved = try JSONSerialization.jsonObject(with: data)
+        let merged = try JSONSerialization.data(withJSONObject: merge(base, saved))
+        return try dec.decode(T.self, from: merged)
+    }
+
+    static func encode<T: Encodable>(_ value: T) throws -> Data {
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(value)
+    }
+
+    private static func merge(_ base: Any, _ over: Any) -> Any {
+        guard let b = base as? [String: Any], let o = over as? [String: Any] else { return over }
+        return b.merging(o) { merge($0, $1) }
+    }
+}

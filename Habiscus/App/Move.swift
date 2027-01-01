@@ -1,0 +1,180 @@
+import SwiftUI
+
+struct MoveView: View {
+    @Environment(Store.self) private var store
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    Picker("Workout", selection: $router.workout) {
+                        Text("Outdoors").tag(TaskKind.outdoor)
+                        Text("Main").tag(TaskKind.main)
+                    }
+                    .pickerStyle(.segmented)
+                    WorkoutView(task: router.workout, key: store.today).id(router.workout)
+                }
+                .padding(16)
+            }
+            .background(Palette.page)
+            .navigationTitle("Move")
+        }
+    }
+}
+
+struct WorkoutView: View {
+    var task: TaskKind
+    var key: String
+    @Environment(Store.self) private var store
+    @State private var finishing = false
+    @State private var minutes = 45
+
+    private var path: WritableKeyPath<DayLog, Session> { Store.path(task) }
+
+    var body: some View {
+        let s = store.log(key)[keyPath: path]
+        let plan = s.plan ?? store.makePlan(task, key: key, variant: s.variant)
+        let started = s.runningSince != nil || s.bankedSeconds > 0 || s.minutes != nil
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                Critter(kind: task, awake: s.minutes != nil || s.runningSince != nil).frame(width: 74)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(plan.title).font(.title2.bold())
+                    Text(plan.note).font(.subheadline).foregroundStyle(Palette.soft)
+                }
+            }
+            if !started {
+                Button("Not feeling it? Try something else", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") {
+                    Feedback.play(.rustle)
+                    withAnimation(.snappy) { store.swapPlan(task, key: key) }
+                }
+                .buttonStyle(.glass)
+            }
+            timer(s)
+            ForEach(plan.exercises) { e in
+                ExerciseRow(exercise: e, hint: task == .main ? store.lastWeight(e.name, before: key) : nil, lifts: task == .main && e.sets > 1) { new in
+                    store.update(key) { d in
+                        // Keep the plan on screen: the first tick locks it in.
+                        var p = d[keyPath: path].plan ?? plan
+                        if let i = p.exercises.firstIndex(where: { $0.id == e.id || $0.name == e.name }) { p.exercises[i] = new }
+                        d[keyPath: path].plan = p
+                    }
+                }
+            }
+            Text("Stop if you get chest pain, dizziness or sharp joint pain.").font(.footnote).foregroundStyle(Palette.soft)
+        }
+        .foregroundStyle(Palette.ink)
+        .sheet(isPresented: $finishing) { finishSheet(plan) }
+    }
+
+    private func timer(_ s: Session) -> some View {
+        let goal = store.log(key).goals.minutes
+        return Card(title: s.minutes == nil ? "Timer" : "Done", symbol: "timer", tint: Palette.clay, done: (s.minutes ?? 0) >= goal) {
+            if let m = s.minutes {
+                HStack {
+                    Text("\(m) min").font(.title.bold())
+                    Spacer()
+                    Button("Edit") { minutes = m; finishing = true }.buttonStyle(.glass)
+                    Button("Undo") { store.update(key) { $0[keyPath: path].minutes = nil } }.buttonStyle(.glass)
+                }
+                if m < goal { Text("\(goal - m) more minutes would count toward today.").font(.subheadline).foregroundStyle(Palette.soft) }
+            } else {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let t = s.elapsed(at: ctx.date)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(Duration.seconds(Int(t)).formatted(.time(pattern: .minuteSecond))).font(.system(size: 44, weight: .bold, design: .rounded)).monospacedDigit()
+                        Meter(value: t / Double(goal * 60), tint: Palette.clay)
+                    }
+                }
+                HStack(spacing: 10) {
+                    Button { toggle() } label: {
+                        Label(s.runningSince != nil ? "Pause" : s.bankedSeconds > 0 ? "Resume" : "Start", systemImage: s.runningSince != nil ? "pause.fill" : "play.fill")
+                            .frame(maxWidth: .infinity).padding(.vertical, 4)
+                    }
+                    .buttonStyle(MainButton())
+                    Button { minutes = s.elapsed(at: Date()) >= 60 ? Int(s.elapsed(at: Date()) / 60) : goal; finishing = true } label: {
+                        Text("Finish").frame(maxWidth: .infinity).padding(.vertical, 4)
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+        }
+    }
+
+    private func toggle() {
+        Feedback.play(.tap)
+        let now = Date()
+        let plan = store.log(key)[keyPath: path].plan ?? store.makePlan(task, key: key, variant: store.log(key)[keyPath: path].variant)
+        store.update(key) { d in
+            var s = d[keyPath: path]
+            s.plan = plan
+            if s.runningSince != nil { s.bankedSeconds = s.elapsed(at: now); s.runningSince = nil } else { s.runningSince = now }
+            d[keyPath: path] = s
+        }
+    }
+
+    private func finishSheet(_ plan: WorkoutPlan) -> some View {
+        VStack(spacing: 22) {
+            Text("How long did you go?").font(.title3.bold())
+            Stepper("\(minutes) minutes", value: $minutes, in: 1...240).font(.title3)
+            Button {
+                store.update(key) { d in
+                    var s = d[keyPath: path]
+                    s.plan = s.plan ?? plan
+                    s.bankedSeconds = s.elapsed(at: Date())
+                    s.runningSince = nil
+                    s.minutes = minutes
+                    d[keyPath: path] = s
+                }
+                finishing = false
+            } label: { Text("Save workout").frame(maxWidth: .infinity).padding(.vertical, 6) }
+            .buttonStyle(MainButton())
+        }
+        .padding(24).fontDesign(.rounded).tint(Palette.moss).presentationDetents([.height(240)])
+    }
+}
+
+struct ExerciseRow: View {
+    var exercise: PlannedExercise
+    var hint: Double?
+    var lifts: Bool
+    var onChange: (PlannedExercise) -> Void
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(exercise.name).font(.headline)
+                Spacer()
+                Text(exercise.detail).font(.subheadline).foregroundStyle(Palette.soft)
+            }
+            if !exercise.cue.isEmpty { Text(exercise.cue).font(.subheadline).foregroundStyle(Palette.soft) }
+            HStack(spacing: 4) {
+                ForEach(0..<max(exercise.sets, 1), id: \.self) { i in
+                    let on = i < exercise.setsDone
+                    Button {
+                        Feedback.play(.tap)
+                        var e = exercise; e.setsDone = on && i == exercise.setsDone - 1 ? i : i + 1
+                        withAnimation(.snappy) { onChange(e) }
+                    } label: {
+                        Image(systemName: on ? "leaf.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Palette.moss : Palette.soft)
+                            .contentTransition(.symbolEffect(.replace)).frame(width: 40, height: 44)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(exercise.sets > 1 ? "Set \(i + 1)" : exercise.name).accessibilityValue(on ? "done" : "not done")
+                }
+                Spacer()
+                if lifts {
+                    TextField(hint.map { "last \($0.lbs)" } ?? "weight", value: .init(get: { exercise.weight }, set: { var e = exercise; e.weight = $0; onChange(e) }), format: .number)
+                        .keyboardType(.decimalPad).focused($typing).multilineTextAlignment(.trailing).frame(width: 76)
+                        .padding(.horizontal, 10).padding(.vertical, 8).background(Palette.well, in: .capsule)
+                    Text("lb").foregroundStyle(Palette.soft)
+                }
+            }
+        }
+        .padding(16).background(Palette.card, in: .rect(cornerRadius: 22))
+        .toolbar { if typing { ToolbarItem(placement: .keyboard) { HStack { Spacer(); Button("Done") { typing = false } } } } }
+    }
+}

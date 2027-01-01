@@ -1,0 +1,58 @@
+# Habiscus
+
+An iPhone app for everyday habits and the 75 Hard challenge, which is 75 days of the same daily tasks with no days off. It's made for University of Michigan students: it reads the Michigan Dining menus and suggests what to eat at each meal.
+
+There is no account, and nothing you log is uploaded. Your log stays on your phone, apart from the backup copy the install script saves on your own Mac. The app only goes online to download menus from dining.umich.edu.
+
+## What it does
+
+- **75 Hard:** water, two workouts, food plan, reading and a progress photo. Each of the six tasks has a small garden creature asleep on a hill, and it wakes up when you finish the task. A missed day sends you back to day 1 unless you change that in Settings.
+- **Habits:** add your own, such as skincare or a study block. Choose the name, icon or emoji, type (done or not, count, minutes, checklist), how often, time of day and reminders. You decide whether a missed habit breaks your 75 Hard count.
+- **Eat:** pick a dining hall and get plates built from that day's menu, with calories, protein, carbs, fat and fiber per serving. The targets come from the weight and body fat you type in. An estimate is fine.
+- **Eating out or at home:** take a photo and the app guesses the foods and amounts. You can correct all of it, or search the USDA food list yourself.
+- **Move:** the two workouts are a morning run and a lifting plan. The plan starts as a beginner full-body routine on Monday, Wednesday and Friday, with easy cardio, stretching or core on the other days. To use your own, type it in, paste it, or take a photo of it. The photo is read on your phone, and you check the result before it's saved. You can also let the app pick a different workout each day in place of a plan.
+- **Books:** suggestions based on your interests and how you rate what you read. Some are close to what you liked and some are deliberately different.
+- **Journey:** daily snapshots, a photo timelapse and a weight trend.
+
+You can also pick which creature is on the app icon.
+
+## Before you start
+
+This is not medical advice. 75 Hard is strict: two workouts a day, a gallon of water and no days off. Talk to a doctor first if you have a health condition, take medication, or have had an eating disorder. The app won't set a food target below the calories it estimates your body uses at rest, and it won't suggest eating less than you burn if your BMI is under 20.
+
+## Install
+
+You need a Mac with Xcode 27, an iPhone on iOS 26 or later, and a free Apple ID. Photo guesses need iOS 27 and Apple Intelligence. Everything else works without them.
+
+1. Download this repo with **Code → Download ZIP**, or clone it.
+2. In Xcode, open Settings, then Accounts, and add your Apple ID.
+3. Copy `Local.example.xcconfig` to `Local.xcconfig` and fill in your Apple team ID, a name for the app that is unique to you (such as `com.yourname.habiscus`) and your iPhone's ID. The comments say where to find them.
+4. Plug in your iPhone. Turn on Developer Mode in Settings, under Privacy & Security, and let the phone restart.
+5. In Terminal, go to the repo folder and run `./install.sh`.
+6. The first time, trust your Apple ID on the phone in Settings, under General, then VPN & Device Management.
+
+Apps signed with a free Apple ID stop opening after 7 days. Run `./install.sh` again every 6 days. It updates the app in place, and copies your log to `backups/` on your Mac first.
+
+## How accurate the photo guess is
+
+I tested it on 30 weighed cafeteria plates that I had not used to adjust its portion sizes. The guess was off by 126 calories on average, and 13 of the 30 were within 25%. The worst misses were more than 400 calories, on dense or oily food. Those plates were small, averaging 363 calories, so expect large restaurant meals to come out too low. Check the amounts before you save.
+
+## For developers
+
+- `swift test` runs the rules for days, habits, food, workouts and books on a Mac.
+- `Habiscus/Core` holds the rules and `Habiscus/App` holds the screens.
+- `tools/render_art.sh` redraws the creatures, the hill and the icons. You only need it if you change the art.
+- If the Eat tab says it couldn't read the page, the dining site has probably changed. `Habiscus/Core/DiningScript.swift` is the part that reads it.
+- `Habiscus/personal.json` is optional. It sets starting values for a fresh install, using the field names of `AppSettings` in `Habiscus/Core/Models.swift`. Git ignores it, along with `Local.xcconfig` and `backups/`.
+
+## Credits
+
+- Food data: USDA FNDDS 2021–2023, public domain.
+- Photo guess portion sizes and accuracy test: [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k), CC BY 4.0. None of its photos are in this repo.
+- Menus: Michigan Dining.
+
+This project is not affiliated with the University of Michigan, Michigan Dining or 75 Hard.
+
+## License
+
+[MIT](LICENSE)

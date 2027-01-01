@@ -1,0 +1,4 @@
+// Put your own values in Local.xcconfig (copy Local.example.xcconfig). Git ignores that file.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.example.habiscus
+#include? "Local.xcconfig"

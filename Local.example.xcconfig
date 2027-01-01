@@ -1,0 +1,7 @@
+// Copy this to Local.xcconfig and fill it in.
+// Team ID: Xcode > Settings > Accounts > your Apple ID. Or pick your team once in Xcode and read it from there.
+DEVELOPMENT_TEAM = ABCDE12345
+// Anything unique to you.
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.habiscus
+// Your iPhone's ID from `xcrun devicectl list devices`. Only install.sh uses it.
+DEVICE_ID = 00000000-0000000000000000
